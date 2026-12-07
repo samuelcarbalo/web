@@ -15,7 +15,12 @@ import {
 import { useCreateJob } from '../../hooks/useJobs';
 import { useAuthStore } from '../../store/authStore';
 import InsufficientCreditsAlert from '../../components/Credits/InsufficientCreditsAlert';
-import { CREDIT_COSTS, ROUTES_CREDITS } from '../../config/credits';
+import {
+  CREDIT_COSTS,
+  ROUTES_CREDITS,
+  canBypassCreditCheck,
+  hasEnoughCreditsFor,
+} from '../../config/credits';
 import LegalConsent from '../../components/Legal/LegalConsent';
 
 type JobType = 'full_time' | 'part_time' | 'contract' | 'freelance' | 'internship';
@@ -27,7 +32,8 @@ const CreateJob: React.FC = () => {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   
   const userCredits = user?.credits ?? 0;
-  const hasEnoughCredits = userCredits >= CREDIT_COSTS.job;
+  const bypassCredits = canBypassCreditCheck(user);
+  const hasEnoughCredits = hasEnoughCreditsFor(user, CREDIT_COSTS.job);
   
   const [formData, setFormData] = useState({
     title: '',
@@ -168,11 +174,13 @@ const CreateJob: React.FC = () => {
       </div>
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <InsufficientCreditsAlert
-          required={CREDIT_COSTS.job}
-          available={userCredits}
-          actionLabel="publicación de empleo"
-        />
+        {!bypassCredits && (
+          <InsufficientCreditsAlert
+            required={CREDIT_COSTS.job}
+            available={userCredits}
+            actionLabel="publicación de empleo"
+          />
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-8">
           {/* Información básica */}
@@ -603,6 +611,8 @@ const CreateJob: React.FC = () => {
                   <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
                   Publicando...
                 </span>
+              ) : bypassCredits ? (
+                'Publicar oferta'
               ) : !hasEnoughCredits ? (
                 'Créditos insuficientes (Cuesta 5 🪙)'
               ) : (

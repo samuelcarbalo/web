@@ -4,6 +4,7 @@ import { AlertTriangle, Trophy } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import {
   CREDIT_COSTS,
+  canBypassCreditCheck,
   hasActiveSportsModule,
   sportsModuleDaysLeft,
 } from '../../config/credits';
@@ -12,13 +13,7 @@ import { ROUTES } from '../../config/seo';
 const SportsSubscriptionBanner: React.FC = () => {
   const user = useAuthStore((s) => s.user);
   if (!user) return null;
-  if (
-    user.is_superuser ||
-    user.is_unlimited_credits ||
-    user.is_super_admin_l1 ||
-    user.is_super_admin_l2 ||
-    (user.admin_level ?? 0) >= 1
-  ) {
+  if (canBypassCreditCheck(user)) {
     return null;
   }
 

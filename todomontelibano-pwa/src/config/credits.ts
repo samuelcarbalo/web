@@ -166,7 +166,7 @@ export const formatCop = (amount: number) =>
     maximumFractionDigits: 0,
   }).format(amount);
 
-const SPORTS_MODULE_BYPASS_ROLES = new Set([
+const CREDIT_BYPASS_ROLES = new Set([
   'SUPER_ADMIN',
   'SUPER_ADMIN_L1',
   'SUPER_ADMIN_L2',
@@ -174,10 +174,65 @@ const SPORTS_MODULE_BYPASS_ROLES = new Set([
   'SUPER_ADMIN_LEVEL_2',
 ]);
 
+/** Campos mínimos para decidir exoneración de saldo / créditos. */
+export type CreditGateUser = {
+  credits?: number | null;
+  is_unlimited_credits?: boolean;
+  has_unlimited_credits?: boolean;
+  unlimited_tokens?: boolean;
+  is_superuser?: boolean;
+  is_super_admin_l1?: boolean;
+  is_super_admin_l2?: boolean;
+  admin_level?: number | null;
+  role?: string;
+  hierarchy_role?: string | null;
+} | null | undefined;
+
+/**
+ * Exoneración centralizada de saldo:
+ * Super Admin L1/L2, is_superuser, o saldo/tokens ilimitados.
+ */
+export function canBypassCreditCheck(user?: CreditGateUser): boolean {
+  if (!user) return false;
+  if (
+    user.is_unlimited_credits === true ||
+    user.has_unlimited_credits === true ||
+    user.unlimited_tokens === true ||
+    user.is_superuser === true ||
+    user.is_super_admin_l1 === true ||
+    user.is_super_admin_l2 === true
+  ) {
+    return true;
+  }
+  const level = Number(user.admin_level ?? 0);
+  if (level === 1 || level === 2) return true;
+  const role = String(user.role || '').toUpperCase();
+  const hierarchy = String(user.hierarchy_role || '').toUpperCase();
+  return CREDIT_BYPASS_ROLES.has(role) || CREDIT_BYPASS_ROLES.has(hierarchy);
+}
+
+/** Alias legible del badge "Saldo: Ilimitado". */
+export function hasUnlimitedCredits(user?: CreditGateUser): boolean {
+  return canBypassCreditCheck(user);
+}
+
+/** True si puede pagar `required` créditos o está exento. */
+export function hasEnoughCreditsFor(
+  user: CreditGateUser,
+  required: number,
+): boolean {
+  if (canBypassCreditCheck(user)) return true;
+  const available = Number(user?.credits);
+  if (!Number.isFinite(available)) return false;
+  return available >= required;
+}
+
 export function hasActiveSportsModule(user?: {
   sports_module_active?: boolean;
   sports_module_expires_at?: string | null;
   is_unlimited_credits?: boolean;
+  has_unlimited_credits?: boolean;
+  unlimited_tokens?: boolean;
   is_superuser?: boolean;
   is_super_admin_l1?: boolean;
   is_super_admin_l2?: boolean;
@@ -186,21 +241,7 @@ export function hasActiveSportsModule(user?: {
   hierarchy_role?: string | null;
 } | null): boolean {
   if (!user) return false;
-  const level = Number(user.admin_level ?? 0);
-  const role = String(user.role || '').toUpperCase();
-  const hierarchy = String(user.hierarchy_role || '').toUpperCase();
-  if (
-    user.is_unlimited_credits ||
-    user.is_superuser ||
-    user.is_super_admin_l1 ||
-    user.is_super_admin_l2 ||
-    level === 1 ||
-    level === 2 ||
-    SPORTS_MODULE_BYPASS_ROLES.has(role) ||
-    SPORTS_MODULE_BYPASS_ROLES.has(hierarchy)
-  ) {
-    return true;
-  }
+  if (canBypassCreditCheck(user)) return true;
   if (!user.sports_module_expires_at) return false;
   return new Date(user.sports_module_expires_at).getTime() > Date.now();
 }
@@ -224,11 +265,18 @@ export function hasActiveStoreUnlimited(user?: {
 export function storePublishCreditCost(user?: {
   credits?: number;
   is_unlimited_credits?: boolean;
+  has_unlimited_credits?: boolean;
+  unlimited_tokens?: boolean;
   is_superuser?: boolean;
+  is_super_admin_l1?: boolean;
+  is_super_admin_l2?: boolean;
+  admin_level?: number | null;
+  role?: string;
+  hierarchy_role?: string | null;
   store_unlimited_until?: string | null;
 } | null): number {
   if (!user) return CREDIT_COSTS.store;
-  if (user.is_unlimited_credits || user.is_superuser) return 0;
+  if (canBypassCreditCheck(user)) return 0;
   if (hasActiveStoreUnlimited(user)) return 0;
   if ((user.credits ?? 0) >= CREDIT_COSTS.storeUnlimitedActivation) {
     return CREDIT_COSTS.storeUnlimitedActivation;

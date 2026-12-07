@@ -54,6 +54,9 @@ export interface User {
   /** 0=usuario, 1=Super Admin Root, 2=Administrador delegado */
   admin_level?: 0 | 1 | 2;
   is_unlimited_credits?: boolean;
+  /** Alias de lectura del backend (computed has_unlimited_credits). */
+  has_unlimited_credits?: boolean;
+  unlimited_tokens?: boolean;
   user_type: 'person' | 'company';
   avatar?: string;
   bio?: string;

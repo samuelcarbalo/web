@@ -4,7 +4,11 @@ import { ChevronLeft, Calendar, Loader2 } from 'lucide-react';
 import { useCreateEvent } from '../../hooks/useEvents';
 import { useAuthStore } from '../../store/authStore';
 import InsufficientCreditsAlert from '../../components/Credits/InsufficientCreditsAlert';
-import { CREDIT_COSTS } from '../../config/credits';
+import {
+  CREDIT_COSTS,
+  canBypassCreditCheck,
+  hasEnoughCreditsFor,
+} from '../../config/credits';
 import ImageUploader from '../../components/UI/ImageUploader';
 
 const categories = [
@@ -22,7 +26,8 @@ const CreateEvent: React.FC = () => {
   const createEvent = useCreateEvent();
   const { user } = useAuthStore();
   const userCredits = user?.credits ?? 0;
-  const hasEnough = userCredits >= CREDIT_COSTS.event;
+  const bypassCredits = canBypassCreditCheck(user);
+  const hasEnough = hasEnoughCreditsFor(user, CREDIT_COSTS.event);
 
   const [form, setForm] = useState({
     title: '',
@@ -67,10 +72,12 @@ const CreateEvent: React.FC = () => {
         Publicar evento
       </h1>
       <p className="text-gray-500 text-sm mb-6">
-        Costo: {CREDIT_COSTS.event} créditos · vigencia 30 días
+        {bypassCredits
+          ? 'Saldo ilimitado · vigencia 30 días'
+          : `Costo: ${CREDIT_COSTS.event} créditos · vigencia 30 días`}
       </p>
 
-      {!hasEnough && (
+      {!bypassCredits && !hasEnough && (
         <InsufficientCreditsAlert
           required={CREDIT_COSTS.event}
           available={userCredits}
@@ -203,7 +210,7 @@ const CreateEvent: React.FC = () => {
           className="w-full py-3 rounded-2xl bg-violet-600 text-white font-semibold disabled:opacity-50 flex items-center justify-center gap-2"
         >
           {createEvent.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-          Publicar ({CREDIT_COSTS.event} créditos)
+          {bypassCredits ? 'Publicar' : `Publicar (${CREDIT_COSTS.event} créditos)`}
         </button>
       </form>
     </div>

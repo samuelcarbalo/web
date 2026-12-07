@@ -6,7 +6,9 @@ import { useActivateSportsModule } from '../../hooks/usePayments';
 import {
   CREDIT_COSTS,
   SPORTS_MODULE_COPY,
+  canBypassCreditCheck,
   hasActiveSportsModule,
+  hasEnoughCreditsFor,
 } from '../../config/credits';
 import { buildLoginUrl } from '../../lib/authRedirect';
 import { ROUTES } from '../../config/seo';
@@ -19,11 +21,8 @@ const SportsModulePlanCard: React.FC = () => {
   const expires = user?.sports_module_expires_at
     ? new Date(user.sports_module_expires_at).toLocaleDateString('es-CO')
     : null;
-  const credits = user?.credits ?? 0;
   const canPay =
-    !!user?.is_unlimited_credits ||
-    !!user?.is_superuser ||
-    credits >= CREDIT_COSTS.sportsModule;
+    canBypassCreditCheck(user) || hasEnoughCreditsFor(user, CREDIT_COSTS.sportsModule);
 
   const handleActivate = () => {
     if (!isAuthenticated) {
