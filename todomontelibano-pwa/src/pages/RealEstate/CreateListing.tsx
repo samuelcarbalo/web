@@ -11,7 +11,9 @@ import {
   hasEnoughCreditsFor,
 } from '../../config/credits';
 import { DEFAULT_PRIVACY_RADIUS_M } from '../../lib/osmLocation';
+import { parseCurrencyInput } from '../../lib/currencyFormat';
 import ImageUploader from '../../components/UI/ImageUploader';
+import CurrencyInput from '../../components/UI/CurrencyInput';
 import LegalConsent from '../../components/Legal/LegalConsent';
 import LocationPicker, {
   type LocationPickerValue,
@@ -54,10 +56,12 @@ const CreateListing: React.FC = () => {
     }
     if (!acceptedTerms) return;
     if (!locationValue.location.trim()) return;
+    const price = parseCurrencyInput(form.price);
+    if (price <= 0) return;
     createListing.mutate(
       {
         ...form,
-        price: Number(form.price),
+        price,
         image: image.trim(),
         location: locationValue.location.trim(),
         latitude: locationValue.latitude,
@@ -137,8 +141,12 @@ const CreateListing: React.FC = () => {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium mb-2">Precio *</label>
-                <input required type="number" min="1" className="input-field" value={form.price}
-                  onChange={(e) => setForm({ ...form, price: e.target.value })} />
+                <CurrencyInput
+                  required
+                  value={form.price}
+                  onValueChange={(digits) => setForm({ ...form, price: digits })}
+                  placeholder="$ 800.000"
+                />
               </div>
               <div>
                 <label className="block text-sm font-medium mb-2">Moneda</label>
