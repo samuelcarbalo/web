@@ -8,6 +8,7 @@ import { useAuthStore } from '../../store/authStore';
 import { usePermissions } from '../../hooks/usePermissions';
 import { getMediaUrl } from '../../lib/api';
 import ContactOwnerButton from '../../components/RealEstate/ContactOwnerButton';
+import ListingImageGallery from '../../components/RealEstate/ListingImageGallery';
 import ListingLocationMap from '../../components/RealEstate/ListingLocationMap';
 import ReportPublicationButton from '../../components/Moderation/ReportPublicationButton';
 import AdVisibilityUpsell from '../../components/Advertising/AdVisibilityUpsell';
@@ -155,13 +156,11 @@ const ListingDetail: React.FC = () => {
         />
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-6">
-            <div className="rounded-3xl overflow-hidden aspect-video bg-gray-100 dark:bg-gray-800">
-              {listing.image ? (
-                <img src={getMediaUrl(listing.image)} alt={listing.title} className="w-full h-full object-cover" />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-gray-400">Sin imagen</div>
-              )}
-            </div>
+            <ListingImageGallery
+              title={listing.title}
+              image={listing.image}
+              images={listing.images}
+            />
 
             <div className="card-static">
               <h2 className="text-lg font-bold mb-4">Descripción</h2>

@@ -6,7 +6,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { getMediaUrl } from '../../lib/api';
 import { DEFAULT_PRIVACY_RADIUS_M } from '../../lib/osmLocation';
 import { digitsOnly, parseCurrencyInput } from '../../lib/currencyFormat';
-import ImageUploader from '../../components/UI/ImageUploader';
+import ImageGalleryUploader from '../../components/UI/ImageGalleryUploader';
 import CurrencyInput from '../../components/UI/CurrencyInput';
 import LocationPicker, {
   type LocationPickerValue,
@@ -44,12 +44,12 @@ const EditListing: React.FC = () => {
     is_approximate_location: true,
     privacy_radius_meters: DEFAULT_PRIVACY_RADIUS_M,
   });
-  const [image, setImage] = useState('');
+  const [images, setImages] = useState<string[]>([]);
 
   useEffect(() => {
     if (listing) {
       if (!checkIsOwner(listing)) {
-        navigate(`/real-estate/${listingId}`);
+        navigate(`/bienes-raices/${listingId}`);
         return;
       }
       setForm({
@@ -70,7 +70,17 @@ const EditListing: React.FC = () => {
         is_approximate_location: listing.is_approximate_location !== false,
         privacy_radius_meters: listing.privacy_radius_meters || DEFAULT_PRIVACY_RADIUS_M,
       });
-      setImage(getMediaUrl(listing.image) || listing.image || '');
+      const fromApi = (listing.images || [])
+        .map((url) => getMediaUrl(url) || url)
+        .map((url) => url.trim())
+        .filter(Boolean);
+      const cover = (getMediaUrl(listing.image) || listing.image || '').trim();
+      const gallery = fromApi.length
+        ? fromApi
+        : cover
+          ? [cover]
+          : [];
+      setImages(Array.from(new Set(gallery)).slice(0, 5));
     }
   }, [listing, checkIsOwner, listingId, navigate]);
 
@@ -79,13 +89,15 @@ const EditListing: React.FC = () => {
     if (!locationValue.location.trim()) return;
     const price = parseCurrencyInput(form.price);
     if (price <= 0) return;
+    const gallery = images.map((url) => url.trim()).filter(Boolean).slice(0, 5);
     updateListing.mutate(
       {
         id: listingId,
         data: {
           ...form,
           price,
-          image: image.trim(),
+          images: gallery,
+          image: gallery[0] || '',
           location: locationValue.location.trim(),
           latitude: locationValue.latitude,
           longitude: locationValue.longitude,
@@ -93,7 +105,7 @@ const EditListing: React.FC = () => {
           privacy_radius_meters: locationValue.privacy_radius_meters,
         },
       },
-      { onSuccess: () => navigate(`/real-estate/${listingId}`) },
+      { onSuccess: () => navigate(`/bienes-raices/${listingId}`) },
     );
   };
 
@@ -200,14 +212,12 @@ const EditListing: React.FC = () => {
 
           <div className="card">
             <h2 className="font-bold mb-4 flex items-center gap-2">
-              <ImagePlus className="w-5 h-5" /> Imagen
+              <ImagePlus className="w-5 h-5 text-orange-600" /> Fotos de la propiedad (Máximo 5)
             </h2>
-            <ImageUploader
-              id="listing-image-edit"
-              label="Foto principal"
-              value={image}
-              onChange={setImage}
-              preview="banner"
+            <ImageGalleryUploader
+              id="listing-images-edit"
+              value={images}
+              onChange={setImages}
             />
           </div>
 

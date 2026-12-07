@@ -12,7 +12,7 @@ import {
 } from '../../config/credits';
 import { DEFAULT_PRIVACY_RADIUS_M } from '../../lib/osmLocation';
 import { parseCurrencyInput } from '../../lib/currencyFormat';
-import ImageUploader from '../../components/UI/ImageUploader';
+import ImageGalleryUploader from '../../components/UI/ImageGalleryUploader';
 import CurrencyInput from '../../components/UI/CurrencyInput';
 import LegalConsent from '../../components/Legal/LegalConsent';
 import LocationPicker, {
@@ -45,7 +45,7 @@ const CreateListing: React.FC = () => {
     is_approximate_location: true,
     privacy_radius_meters: DEFAULT_PRIVACY_RADIUS_M,
   });
-  const [image, setImage] = useState('');
+  const [images, setImages] = useState<string[]>([]);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -58,18 +58,20 @@ const CreateListing: React.FC = () => {
     if (!locationValue.location.trim()) return;
     const price = parseCurrencyInput(form.price);
     if (price <= 0) return;
+    const gallery = images.map((url) => url.trim()).filter(Boolean).slice(0, 5);
     createListing.mutate(
       {
         ...form,
         price,
-        image: image.trim(),
+        images: gallery,
+        image: gallery[0] || '',
         location: locationValue.location.trim(),
         latitude: locationValue.latitude,
         longitude: locationValue.longitude,
         is_approximate_location: locationValue.is_approximate_location,
         privacy_radius_meters: locationValue.privacy_radius_meters,
       },
-      { onSuccess: (data) => navigate(`/real-estate/${data.id}`) },
+      { onSuccess: (data) => navigate(`/bienes-raices/${data.id}`) },
     );
   };
 
@@ -172,14 +174,12 @@ const CreateListing: React.FC = () => {
           <div className="card">
             <div className="flex items-center gap-3 mb-6">
               <ImagePlus className="w-5 h-5 text-orange-600" />
-              <h2 className="font-bold">Imagen principal</h2>
+              <h2 className="font-bold">Fotos de la propiedad (Máximo 5)</h2>
             </div>
-            <ImageUploader
-              id="listing-image"
-              label="Foto principal"
-              value={image}
-              onChange={setImage}
-              preview="banner"
+            <ImageGalleryUploader
+              id="listing-images"
+              value={images}
+              onChange={setImages}
             />
           </div>
 
