@@ -8,6 +8,8 @@ import {
 import { useAuthStore } from '../../store/authStore';
 import {
   FALLBACK_SPONSORSHIP_PLANS,
+  canBypassCreditCheck,
+  hasEnoughCreditsFor,
 } from '../../config/credits';
 import InsufficientCreditsAlert from '../Credits/InsufficientCreditsAlert';
 import ImageUploader from '../UI/ImageUploader';
@@ -42,7 +44,10 @@ const PurchaseSponsorshipModal: React.FC<Props> = ({
 
   const selectedPlan = plans.find((p) => p.id === plan);
   const userCredits = user?.credits ?? 0;
-  const hasEnough = selectedPlan ? userCredits >= selectedPlan.credits : false;
+  const bypassCredits = canBypassCreditCheck(user);
+  const hasEnough = selectedPlan
+    ? bypassCredits || hasEnoughCreditsFor(user, selectedPlan.credits)
+    : false;
 
   React.useEffect(() => {
     if (!isOpen) return;

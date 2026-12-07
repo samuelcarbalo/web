@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Coins } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
-import { ROUTES_CREDITS } from '../../config/credits';
+import { ROUTES_CREDITS, hasUnlimitedCredits } from '../../config/credits';
 
 interface CreditBalanceBadgeProps {
   className?: string;
@@ -17,7 +17,7 @@ const CreditBalanceBadge: React.FC<CreditBalanceBadgeProps> = ({
   if (!isAuthenticated) return null;
 
   const credits = user?.credits ?? 0;
-  const unlimited = !!(user?.is_unlimited_credits || user?.is_superuser);
+  const unlimited = hasUnlimitedCredits(user);
 
   return (
     <Link

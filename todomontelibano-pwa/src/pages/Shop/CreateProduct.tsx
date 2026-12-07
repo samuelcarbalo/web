@@ -7,7 +7,13 @@ import { useShopCategories } from '../../hooks/useShop';
 import { ROUTES } from '../../config/seo';
 import SeoHead from '../../components/SEO/SeoHead';
 import { useAuthStore } from '../../store/authStore';
-import { CREDIT_COSTS, STORE_UNLIMITED_COPY, storePublishCreditCost } from '../../config/credits';
+import {
+  CREDIT_COSTS,
+  STORE_UNLIMITED_COPY,
+  canBypassCreditCheck,
+  hasEnoughCreditsFor,
+  storePublishCreditCost,
+} from '../../config/credits';
 import InsufficientCreditsAlert from '../../components/Credits/InsufficientCreditsAlert';
 import StoreUnlimitedActivationModal from '../../components/Shop/StoreUnlimitedActivationModal';
 import ImageUploader from '../../components/UI/ImageUploader';
@@ -20,7 +26,8 @@ const CreateProduct: React.FC = () => {
   const categories = categoriesData?.items ?? [];
   const publishCost = storePublishCreditCost(user);
   const userCredits = user?.credits ?? 0;
-  const hasEnough = !!user?.is_unlimited_credits || !!user?.is_superuser || userCredits >= publishCost;
+  const bypassCredits = canBypassCreditCheck(user);
+  const hasEnough = bypassCredits || hasEnoughCreditsFor(user, publishCost);
 
   const [form, setForm] = useState({
     name: '',

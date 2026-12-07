@@ -4,7 +4,12 @@ import { ChevronLeft, House, MapPin, DollarSign, FileText, ImagePlus } from 'luc
 import { useCreateListing } from '../../hooks/useRealEstate';
 import { useAuthStore } from '../../store/authStore';
 import InsufficientCreditsAlert from '../../components/Credits/InsufficientCreditsAlert';
-import { CREDIT_COSTS, ROUTES_CREDITS } from '../../config/credits';
+import {
+  CREDIT_COSTS,
+  ROUTES_CREDITS,
+  canBypassCreditCheck,
+  hasEnoughCreditsFor,
+} from '../../config/credits';
 import ImageUploader from '../../components/UI/ImageUploader';
 import LegalConsent from '../../components/Legal/LegalConsent';
 
@@ -13,7 +18,8 @@ const CreateListing: React.FC = () => {
   const createListing = useCreateListing();
   const { user } = useAuthStore();
   const userCredits = user?.credits ?? 0;
-  const hasEnoughCredits = userCredits >= CREDIT_COSTS.realEstate;
+  const bypassCredits = canBypassCreditCheck(user);
+  const hasEnoughCredits = hasEnoughCreditsFor(user, CREDIT_COSTS.realEstate);
 
   const [form, setForm] = useState({
     title: '',
@@ -56,11 +62,13 @@ const CreateListing: React.FC = () => {
       </div>
 
       <div className="max-w-3xl mx-auto px-4 py-8">
-        <InsufficientCreditsAlert
-          required={CREDIT_COSTS.realEstate}
-          available={userCredits}
-          actionLabel="publicación de propiedad"
-        />
+        {!bypassCredits && (
+          <InsufficientCreditsAlert
+            required={CREDIT_COSTS.realEstate}
+            available={userCredits}
+            actionLabel="publicación de propiedad"
+          />
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="card">
@@ -172,7 +180,13 @@ const CreateListing: React.FC = () => {
             <button type="button" onClick={() => navigate(-1)} className="flex-1 btn-secondary py-3">Cancelar</button>
             <button type="submit" disabled={createListing.isPending || !hasEnoughCredits || !acceptedTerms}
               className="flex-1 btn-primary py-3 disabled:opacity-50">
-              {createListing.isPending ? 'Publicando...' : hasEnoughCredits ? 'Publicar (5 🪙)' : 'Créditos insuficientes'}
+              {createListing.isPending
+                ? 'Publicando...'
+                : bypassCredits
+                  ? 'Publicar'
+                  : hasEnoughCredits
+                    ? 'Publicar (5 🪙)'
+                    : 'Créditos insuficientes'}
             </button>
           </div>
         </form>
