@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import '../../styles/leaflet-fix.css';
 import { Loader2, MapPin, Search, Shield } from 'lucide-react';
 import {
   DEFAULT_MAP_CENTER,
@@ -144,9 +145,21 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
       );
     }
 
-    const resize = window.setTimeout(() => map.invalidateSize(), 80);
+    const refresh = () => map.invalidateSize({ animate: false });
+    const timers = [
+      window.setTimeout(refresh, 0),
+      window.setTimeout(refresh, 120),
+      window.setTimeout(refresh, 400),
+    ];
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => refresh())
+        : null;
+    if (mapEl.current && ro) ro.observe(mapEl.current);
+
     return () => {
-      window.clearTimeout(resize);
+      timers.forEach((t) => window.clearTimeout(t));
+      ro?.disconnect();
       map.remove();
       mapRef.current = null;
       markerRef.current = null;
@@ -311,11 +324,13 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
         </div>
       )}
 
-      <div
-        ref={mapEl}
-        className="h-56 w-full rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden bg-gray-100 dark:bg-gray-800 z-0"
-        aria-label="Mapa de ubicación OpenStreetMap"
-      />
+      <div className="w-full rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden bg-gray-100 dark:bg-gray-800">
+        <div
+          ref={mapEl}
+          className="chever-map-shell w-full min-h-56 h-56 sm:min-h-64 sm:h-64 relative z-0"
+          aria-label="Mapa de ubicación OpenStreetMap"
+        />
+      </div>
 
       <div className="flex items-start gap-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 px-3 py-3 text-sm text-slate-700 dark:text-slate-200">
         <Shield className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" aria-hidden />

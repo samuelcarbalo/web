@@ -1,7 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { MapPin, Shield } from 'lucide-react';
+import '../../styles/leaflet-fix.css';
+import { ExternalLink, Loader2, MapPin, Shield } from 'lucide-react';
 import {
   DEFAULT_PRIVACY_RADIUS_M,
   OSM_ATTRIBUTION,
@@ -19,8 +20,9 @@ interface ListingLocationMapProps {
 
 function toNum(value: number | string | null | undefined): number | null {
   if (value == null || value === '') return null;
-  const n = typeof value === 'number' ? value : Number(value);
-  return Number.isFinite(n) ? n : null;
+  const n = typeof value === 'number' ? value : Number(String(value).trim());
+  if (!Number.isFinite(n) || Number.isNaN(n)) return null;
+  return n;
 }
 
 const pinIcon = L.divIcon({
@@ -40,46 +42,125 @@ const ListingLocationMap: React.FC<ListingLocationMapProps> = ({
 }) => {
   const mapEl = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [errorMsg, setErrorMsg] = useState('');
+
   const lat = toNum(latitude);
   const lng = toNum(longitude);
-  const radius = privacyRadiusMeters || DEFAULT_PRIVACY_RADIUS_M;
+  const radius = toNum(privacyRadiusMeters) || DEFAULT_PRIVACY_RADIUS_M;
   const approximate = isApproximate !== false;
-  const hasCoords = lat != null && lng != null;
+  const hasCoords = lat != null && lng != null && !Number.isNaN(lat) && !Number.isNaN(lng);
+
+  const mapsUrl = useMemo(() => {
+    if (!hasCoords) return '';
+    return `https://www.google.com/maps?q=${lat},${lng}`;
+  }, [hasCoords, lat, lng]);
 
   useEffect(() => {
-    if (!hasCoords || !mapEl.current) return;
-
-    const center = { lat: lat!, lng: lng! };
-    const map = L.map(mapEl.current, {
-      center,
-      zoom: approximate ? 15 : 16,
-      scrollWheelZoom: false,
-    });
-    L.tileLayer(OSM_TILE_URL, {
-      attribution: OSM_ATTRIBUTION,
-      maxZoom: 19,
-    }).addTo(map);
-
-    if (approximate) {
-      const circle = L.circle(center, {
-        radius,
-        color: '#e11d48',
-        weight: 2,
-        fillColor: '#fb7185',
-        fillOpacity: 0.25,
-      }).addTo(map);
-      map.fitBounds(circle.getBounds(), { padding: [28, 28], maxZoom: 16 });
-    } else {
-      L.marker(center, { icon: pinIcon }).addTo(map);
+    if (!hasCoords) {
+      setStatus('idle');
+      return;
     }
+    if (!mapEl.current) return;
 
-    mapRef.current = map;
-    const resize = window.setTimeout(() => map.invalidateSize(), 80);
+    let cancelled = false;
+    let resizeObserver: ResizeObserver | null = null;
+    const timers: number[] = [];
+
+    const mount = () => {
+      if (cancelled || !mapEl.current) return;
+      setStatus('loading');
+      setErrorMsg('');
+
+      try {
+        // React StrictMode / remount: limpia id residual de Leaflet.
+        const host = mapEl.current;
+        if ((host as HTMLElement & { _leaflet_id?: number })._leaflet_id) {
+          host.innerHTML = '';
+          delete (host as HTMLElement & { _leaflet_id?: number })._leaflet_id;
+        }
+
+        const center: L.LatLngExpression = [lat!, lng!];
+        const map = L.map(host, {
+          center,
+          zoom: approximate ? 15 : 16,
+          scrollWheelZoom: false,
+          attributionControl: true,
+        });
+
+        const tiles = L.tileLayer(OSM_TILE_URL, {
+          attribution: OSM_ATTRIBUTION,
+          maxZoom: 19,
+          crossOrigin: true,
+        });
+        tiles.on('tileerror', () => {
+          if (!cancelled) {
+            setStatus('error');
+            setErrorMsg('No se pudieron cargar las teselas del mapa.');
+          }
+        });
+        tiles.addTo(map);
+
+        if (approximate) {
+          const circle = L.circle(center, {
+            radius,
+            color: '#e11d48',
+            weight: 2,
+            fillColor: '#fb7185',
+            fillOpacity: 0.25,
+          }).addTo(map);
+          map.fitBounds(circle.getBounds(), { padding: [28, 28], maxZoom: 16 });
+        } else {
+          L.marker(center, { icon: pinIcon }).addTo(map);
+        }
+
+        mapRef.current = map;
+
+        const refresh = () => {
+          if (cancelled || !mapRef.current) return;
+          mapRef.current.invalidateSize({ animate: false });
+        };
+
+        timers.push(window.setTimeout(refresh, 0));
+        timers.push(window.setTimeout(refresh, 120));
+        timers.push(window.setTimeout(refresh, 400));
+        timers.push(
+          window.setTimeout(() => {
+            if (!cancelled) setStatus((s) => (s === 'error' ? s : 'ready'));
+            refresh();
+          }, 150),
+        );
+
+        if (typeof ResizeObserver !== 'undefined') {
+          resizeObserver = new ResizeObserver(() => refresh());
+          resizeObserver.observe(host);
+        }
+
+        window.addEventListener('orientationchange', refresh);
+        return () => window.removeEventListener('orientationchange', refresh);
+      } catch (err) {
+        if (!cancelled) {
+          setStatus('error');
+          setErrorMsg(err instanceof Error ? err.message : 'Error al inicializar el mapa.');
+        }
+      }
+    };
+
+    const removeOrientation = mount();
 
     return () => {
-      window.clearTimeout(resize);
-      map.remove();
-      mapRef.current = null;
+      cancelled = true;
+      removeOrientation?.();
+      timers.forEach((t) => window.clearTimeout(t));
+      resizeObserver?.disconnect();
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
+      if (mapEl.current) {
+        mapEl.current.innerHTML = '';
+        delete (mapEl.current as HTMLElement & { _leaflet_id?: number })._leaflet_id;
+      }
     };
   }, [hasCoords, lat, lng, approximate, radius]);
 
@@ -95,16 +176,60 @@ const ListingLocationMap: React.FC<ListingLocationMapProps> = ({
         <p className="text-sm text-gray-600 dark:text-gray-300 font-medium">{location}</p>
       )}
 
+      {hasCoords && (
+        <p className="text-xs text-gray-500 dark:text-gray-400 font-mono">
+          Zona de referencia: {lat!.toFixed(5)}, {lng!.toFixed(5)}
+          {approximate ? ` · radio ~${radius} m` : ''}
+        </p>
+      )}
+
       {hasCoords ? (
-        <div
-          ref={mapEl}
-          className="h-56 w-full rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 z-0"
-          aria-label="Mapa de referencia OpenStreetMap"
-        />
+        <div className="relative w-full rounded-xl overflow-hidden border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800">
+          <div
+            ref={mapEl}
+            className="chever-map-shell w-full min-h-64 h-64 sm:min-h-72 sm:h-72 relative z-0"
+            aria-label="Mapa de referencia OpenStreetMap"
+          />
+
+          {status === 'loading' && (
+            <div className="absolute inset-0 z-[500] flex items-center justify-center bg-gray-100/80 dark:bg-gray-900/70 pointer-events-none">
+              <Loader2 className="w-6 h-6 animate-spin text-rose-600" />
+            </div>
+          )}
+
+          {status === 'error' && (
+            <div className="absolute inset-0 z-[500] flex flex-col items-center justify-center gap-3 bg-gray-100/95 dark:bg-gray-900/90 px-4 text-center">
+              <p className="text-sm text-gray-700 dark:text-gray-200">
+                {errorMsg || 'No se pudo mostrar el mapa aquí.'}
+              </p>
+              <a
+                href={mapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 text-sm font-semibold text-rose-600 hover:text-rose-700"
+              >
+                Abrir zona en Google Maps
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            </div>
+          )}
+        </div>
       ) : (
         <div className="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 px-3 py-3 text-sm text-amber-900 dark:text-amber-100">
           Usa la zona/barrio indicado arriba como referencia.
         </div>
+      )}
+
+      {hasCoords && status !== 'error' && (
+        <a
+          href={mapsUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700"
+        >
+          Abrir zona en Google Maps
+          <ExternalLink className="w-3.5 h-3.5" />
+        </a>
       )}
 
       {approximate && (
