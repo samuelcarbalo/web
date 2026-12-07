@@ -4,7 +4,7 @@ import { ChevronLeft, House, DollarSign, FileText, ImagePlus } from 'lucide-reac
 import { useListing, useUpdateListing } from '../../hooks/useRealEstate';
 import { usePermissions } from '../../hooks/usePermissions';
 import { getMediaUrl } from '../../lib/api';
-import { DEFAULT_PRIVACY_RADIUS_M } from '../../lib/googleMaps';
+import { DEFAULT_PRIVACY_RADIUS_M } from '../../lib/osmLocation';
 import ImageUploader from '../../components/UI/ImageUploader';
 import LocationPicker, {
   type LocationPickerValue,

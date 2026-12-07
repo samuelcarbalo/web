@@ -1,13 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import { MapPin, Shield } from 'lucide-react';
 import {
   DEFAULT_PRIVACY_RADIUS_M,
-  hasGoogleMapsApiKey,
-  loadGoogleMaps,
-  type GoogleCircle,
-  type GoogleMap,
-  type GoogleMarker,
-} from '../../lib/googleMaps';
+  OSM_ATTRIBUTION,
+  OSM_TILE_URL,
+} from '../../lib/osmLocation';
 
 interface ListingLocationMapProps {
   location?: string | null;
@@ -24,6 +23,13 @@ function toNum(value: number | string | null | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+const pinIcon = L.divIcon({
+  className: '',
+  html: `<div style="width:18px;height:18px;border-radius:9999px;background:#e11d48;border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.35)"></div>`,
+  iconSize: [18, 18],
+  iconAnchor: [9, 9],
+});
+
 const ListingLocationMap: React.FC<ListingLocationMapProps> = ({
   location,
   latitude,
@@ -32,69 +38,50 @@ const ListingLocationMap: React.FC<ListingLocationMapProps> = ({
   privacyRadiusMeters,
   className = '',
 }) => {
-  const mapRef = useRef<HTMLDivElement>(null);
-  const mapObj = useRef<GoogleMap | null>(null);
-  const markerObj = useRef<GoogleMarker | null>(null);
-  const circleObj = useRef<GoogleCircle | null>(null);
-  const [error, setError] = useState('');
+  const mapEl = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
   const lat = toNum(latitude);
   const lng = toNum(longitude);
   const radius = privacyRadiusMeters || DEFAULT_PRIVACY_RADIUS_M;
   const approximate = isApproximate !== false;
   const hasCoords = lat != null && lng != null;
-  const mapsAvailable = hasGoogleMapsApiKey();
 
   useEffect(() => {
-    if (!mapsAvailable || !hasCoords || !mapRef.current) return;
-    let cancelled = false;
+    if (!hasCoords || !mapEl.current) return;
 
-    loadGoogleMaps()
-      .then((g) => {
-        if (cancelled || !mapRef.current) return;
-        const center = { lat: lat!, lng: lng! };
-        mapObj.current = new g.maps.Map(mapRef.current, {
-          center,
-          zoom: approximate ? 15 : 16,
-          mapTypeControl: false,
-          streetViewControl: false,
-          fullscreenControl: false,
-          gestureHandling: 'cooperative',
-        });
+    const center = { lat: lat!, lng: lng! };
+    const map = L.map(mapEl.current, {
+      center,
+      zoom: approximate ? 15 : 16,
+      scrollWheelZoom: false,
+    });
+    L.tileLayer(OSM_TILE_URL, {
+      attribution: OSM_ATTRIBUTION,
+      maxZoom: 19,
+    }).addTo(map);
 
-        if (approximate) {
-          circleObj.current = new g.maps.Circle({
-            map: mapObj.current,
-            center,
-            radius,
-            strokeColor: '#e11d48',
-            strokeOpacity: 0.9,
-            strokeWeight: 2,
-            fillColor: '#fb7185',
-            fillOpacity: 0.25,
-          });
-          const bounds = circleObj.current.getBounds();
-          if (bounds) mapObj.current.fitBounds(bounds);
-        } else {
-          markerObj.current = new g.maps.Marker({
-            map: mapObj.current,
-            position: center,
-          });
-        }
-        setError('');
-      })
-      .catch((err: Error) => {
-        if (!cancelled) setError(err.message || 'No se pudo cargar el mapa.');
-      });
+    if (approximate) {
+      const circle = L.circle(center, {
+        radius,
+        color: '#e11d48',
+        weight: 2,
+        fillColor: '#fb7185',
+        fillOpacity: 0.25,
+      }).addTo(map);
+      map.fitBounds(circle.getBounds(), { padding: [28, 28], maxZoom: 16 });
+    } else {
+      L.marker(center, { icon: pinIcon }).addTo(map);
+    }
+
+    mapRef.current = map;
+    const resize = window.setTimeout(() => map.invalidateSize(), 80);
 
     return () => {
-      cancelled = true;
-      markerObj.current?.setMap(null);
-      circleObj.current?.setMap(null);
-      mapObj.current = null;
-      markerObj.current = null;
-      circleObj.current = null;
+      window.clearTimeout(resize);
+      map.remove();
+      mapRef.current = null;
     };
-  }, [mapsAvailable, hasCoords, lat, lng, approximate, radius]);
+  }, [hasCoords, lat, lng, approximate, radius]);
 
   if (!location && !hasCoords) return null;
 
@@ -108,17 +95,17 @@ const ListingLocationMap: React.FC<ListingLocationMapProps> = ({
         <p className="text-sm text-gray-600 dark:text-gray-300 font-medium">{location}</p>
       )}
 
-      {hasCoords && mapsAvailable && !error ? (
+      {hasCoords ? (
         <div
-          ref={mapRef}
-          className="h-56 w-full rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800"
-          aria-label="Mapa de referencia de la propiedad"
+          ref={mapEl}
+          className="h-56 w-full rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 z-0"
+          aria-label="Mapa de referencia OpenStreetMap"
         />
-      ) : hasCoords && (error || !mapsAvailable) ? (
+      ) : (
         <div className="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 px-3 py-3 text-sm text-amber-900 dark:text-amber-100">
-          {error || 'Mapa no disponible. Usa la zona/barrio indicado arriba como referencia.'}
+          Usa la zona/barrio indicado arriba como referencia.
         </div>
-      ) : null}
+      )}
 
       {approximate && (
         <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/80 dark:bg-emerald-950/20 px-3 py-3 text-sm text-emerald-900 dark:text-emerald-100">

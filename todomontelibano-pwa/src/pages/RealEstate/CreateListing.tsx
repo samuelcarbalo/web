@@ -10,7 +10,7 @@ import {
   canBypassCreditCheck,
   hasEnoughCreditsFor,
 } from '../../config/credits';
-import { DEFAULT_PRIVACY_RADIUS_M } from '../../lib/googleMaps';
+import { DEFAULT_PRIVACY_RADIUS_M } from '../../lib/osmLocation';
 import ImageUploader from '../../components/UI/ImageUploader';
 import LegalConsent from '../../components/Legal/LegalConsent';
 import LocationPicker, {

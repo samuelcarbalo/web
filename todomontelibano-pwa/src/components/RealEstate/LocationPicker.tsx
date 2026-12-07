@@ -1,16 +1,15 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { MapPin, Shield } from 'lucide-react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { Loader2, MapPin, Search, Shield } from 'lucide-react';
 import {
   DEFAULT_MAP_CENTER,
   DEFAULT_PRIVACY_RADIUS_M,
-  hasGoogleMapsApiKey,
-  loadGoogleMaps,
-  type GoogleAutocomplete,
-  type GoogleCircle,
-  type GoogleMap,
-  type GoogleMarker,
-  type LatLng,
-} from '../../lib/googleMaps';
+  OSM_ATTRIBUTION,
+  OSM_TILE_URL,
+  searchPlaces,
+  type PlaceSuggestion,
+} from '../../lib/osmLocation';
 
 export type LocationPickerValue = {
   location: string;
@@ -26,204 +25,202 @@ interface LocationPickerProps {
   required?: boolean;
 }
 
+const pinIcon = L.divIcon({
+  className: '',
+  html: `<div style="width:18px;height:18px;border-radius:9999px;background:#e11d48;border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.35)"></div>`,
+  iconSize: [18, 18],
+  iconAnchor: [9, 9],
+});
+
 const LocationPicker: React.FC<LocationPickerProps> = ({
   value,
   onChange,
   required = true,
 }) => {
   const inputId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const mapRef = useRef<HTMLDivElement>(null);
-  const mapObj = useRef<GoogleMap | null>(null);
-  const markerObj = useRef<GoogleMarker | null>(null);
-  const circleObj = useRef<GoogleCircle | null>(null);
-  const autocompleteObj = useRef<GoogleAutocomplete | null>(null);
+  const mapEl = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const markerRef = useRef<L.Marker | null>(null);
+  const circleRef = useRef<L.Circle | null>(null);
   const valueRef = useRef(value);
   const onChangeRef = useRef(onChange);
-  const [mapsReady, setMapsReady] = useState(false);
-  const [mapsError, setMapsError] = useState('');
-  const mapsAvailable = hasGoogleMapsApiKey();
+  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [openSuggest, setOpenSuggest] = useState(false);
+  const [searchError, setSearchError] = useState('');
 
   valueRef.current = value;
   onChangeRef.current = onChange;
 
-  const applyMapVisuals = (
-    g: Awaited<ReturnType<typeof loadGoogleMaps>>,
-    center: LatLng,
+  const syncOverlays = (
+    center: L.LatLngExpression,
     approximate: boolean,
     radius: number,
   ) => {
-    if (!mapObj.current) return;
-    mapObj.current.setCenter(center);
-    mapObj.current.setZoom(approximate ? 15 : 16);
+    const map = mapRef.current;
+    if (!map) return;
 
     if (approximate) {
-      markerObj.current?.setMap(null);
-      if (!circleObj.current) {
-        circleObj.current = new g.maps.Circle({
-          map: mapObj.current,
-          center,
+      markerRef.current?.remove();
+      markerRef.current = null;
+      if (!circleRef.current) {
+        circleRef.current = L.circle(center, {
           radius,
-          strokeColor: '#e11d48',
-          strokeOpacity: 0.85,
-          strokeWeight: 2,
+          color: '#e11d48',
+          weight: 2,
           fillColor: '#fb7185',
           fillOpacity: 0.22,
-        });
+        }).addTo(map);
       } else {
-        circleObj.current.setMap(mapObj.current);
-        circleObj.current.setCenter(center);
-        circleObj.current.setRadius(radius);
+        circleRef.current.setLatLng(center);
+        circleRef.current.setRadius(radius);
+        if (!map.hasLayer(circleRef.current)) circleRef.current.addTo(map);
       }
-      const bounds = circleObj.current.getBounds();
-      if (bounds) mapObj.current.fitBounds(bounds);
+      map.fitBounds(circleRef.current.getBounds(), { padding: [24, 24], maxZoom: 16 });
       return;
     }
 
-    circleObj.current?.setMap(null);
-    if (!markerObj.current) {
-      markerObj.current = new g.maps.Marker({
-        map: mapObj.current,
-        position: center,
-        draggable: true,
-      });
-      g.maps.event.addListener(markerObj.current, 'dragend', () => {
-        const pos = markerObj.current?.getPosition();
+    circleRef.current?.remove();
+    circleRef.current = null;
+    if (!markerRef.current) {
+      markerRef.current = L.marker(center, { icon: pinIcon, draggable: true }).addTo(map);
+      markerRef.current.on('dragend', () => {
+        const pos = markerRef.current?.getLatLng();
         if (!pos) return;
         onChangeRef.current({
           ...valueRef.current,
-          latitude: pos.lat(),
-          longitude: pos.lng(),
+          latitude: pos.lat,
+          longitude: pos.lng,
         });
       });
     } else {
-      markerObj.current.setMap(mapObj.current);
-      markerObj.current.setPosition(center);
+      markerRef.current.setLatLng(center);
+      if (!map.hasLayer(markerRef.current)) markerRef.current.addTo(map);
     }
+    map.setView(center, Math.max(map.getZoom(), 15));
   };
 
   useEffect(() => {
-    if (!mapsAvailable) return;
-    let cancelled = false;
+    if (!mapEl.current || mapRef.current) return;
 
-    loadGoogleMaps()
-      .then((g) => {
-        if (cancelled || !mapRef.current || !inputRef.current) return;
-        const current = valueRef.current;
-        const initial: LatLng =
-          current.latitude != null && current.longitude != null
-            ? { lat: current.latitude, lng: current.longitude }
-            : DEFAULT_MAP_CENTER;
+    const initial =
+      value.latitude != null && value.longitude != null
+        ? { lat: value.latitude, lng: value.longitude }
+        : DEFAULT_MAP_CENTER;
 
-        mapObj.current = new g.maps.Map(mapRef.current, {
-          center: initial,
-          zoom: 14,
-          mapTypeControl: false,
-          streetViewControl: false,
-          fullscreenControl: false,
-        });
+    const map = L.map(mapEl.current, {
+      center: initial,
+      zoom: 13,
+      scrollWheelZoom: true,
+    });
+    L.tileLayer(OSM_TILE_URL, {
+      attribution: OSM_ATTRIBUTION,
+      maxZoom: 19,
+    }).addTo(map);
 
-        autocompleteObj.current = new g.maps.places.Autocomplete(inputRef.current, {
-          fields: ['formatted_address', 'geometry', 'name'],
-          componentRestrictions: { country: ['co'] },
-        });
+    map.on('click', (e: L.LeafletMouseEvent) => {
+      const next = {
+        ...valueRef.current,
+        latitude: e.latlng.lat,
+        longitude: e.latlng.lng,
+        location:
+          valueRef.current.location.trim() ||
+          `${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`,
+      };
+      onChangeRef.current(next);
+      syncOverlays(
+        e.latlng,
+        next.is_approximate_location,
+        next.privacy_radius_meters || DEFAULT_PRIVACY_RADIUS_M,
+      );
+    });
 
-        autocompleteObj.current.addListener('place_changed', () => {
-          const place = autocompleteObj.current?.getPlace();
-          const loc = place?.geometry?.location;
-          if (!loc) return;
-          const nextCenter = { lat: loc.lat(), lng: loc.lng() };
-          const label =
-            place.formatted_address ||
-            place.name ||
-            inputRef.current?.value ||
-            valueRef.current.location;
-          const next = {
-            ...valueRef.current,
-            location: label,
-            latitude: nextCenter.lat,
-            longitude: nextCenter.lng,
-          };
-          onChangeRef.current(next);
-          applyMapVisuals(
-            g,
-            nextCenter,
-            next.is_approximate_location,
-            next.privacy_radius_meters || DEFAULT_PRIVACY_RADIUS_M,
-          );
-        });
+    mapRef.current = map;
+    if (value.latitude != null && value.longitude != null) {
+      syncOverlays(
+        initial,
+        value.is_approximate_location,
+        value.privacy_radius_meters || DEFAULT_PRIVACY_RADIUS_M,
+      );
+    }
 
-        g.maps.event.addListener(mapObj.current, 'click', (...args: unknown[]) => {
-          const evt = args[0] as { latLng?: { lat: () => number; lng: () => number } };
-          const clicked = evt?.latLng;
-          if (!clicked) return;
-          const nextCenter = { lat: clicked.lat(), lng: clicked.lng() };
-          const next = {
-            ...valueRef.current,
-            latitude: nextCenter.lat,
-            longitude: nextCenter.lng,
-            location:
-              valueRef.current.location.trim() ||
-              `${nextCenter.lat.toFixed(5)}, ${nextCenter.lng.toFixed(5)}`,
-          };
-          onChangeRef.current(next);
-          applyMapVisuals(
-            g,
-            nextCenter,
-            next.is_approximate_location,
-            next.privacy_radius_meters || DEFAULT_PRIVACY_RADIUS_M,
-          );
-        });
-
-        if (current.latitude != null && current.longitude != null) {
-          applyMapVisuals(
-            g,
-            initial,
-            current.is_approximate_location,
-            current.privacy_radius_meters || DEFAULT_PRIVACY_RADIUS_M,
-          );
-        }
-
-        setMapsReady(true);
-        setMapsError('');
-      })
-      .catch((err: Error) => {
-        if (!cancelled) {
-          setMapsError(err.message || 'No se pudo cargar Google Maps.');
-          setMapsReady(false);
-        }
-      });
-
+    const resize = window.setTimeout(() => map.invalidateSize(), 80);
     return () => {
-      cancelled = true;
-      if (window.google?.maps && mapObj.current) {
-        window.google.maps.event.clearInstanceListeners(mapObj.current);
-      }
-      markerObj.current?.setMap(null);
-      circleObj.current?.setMap(null);
-      mapObj.current = null;
-      markerObj.current = null;
-      circleObj.current = null;
-      autocompleteObj.current = null;
+      window.clearTimeout(resize);
+      map.remove();
+      mapRef.current = null;
+      markerRef.current = null;
+      circleRef.current = null;
     };
-  }, [mapsAvailable]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
-    if (!mapsReady || !window.google?.maps) return;
+    if (!mapRef.current) return;
     if (value.latitude == null || value.longitude == null) return;
-    applyMapVisuals(
-      window.google,
+    syncOverlays(
       { lat: value.latitude, lng: value.longitude },
       value.is_approximate_location,
       value.privacy_radius_meters || DEFAULT_PRIVACY_RADIUS_M,
     );
   }, [
-    mapsReady,
     value.latitude,
     value.longitude,
     value.is_approximate_location,
     value.privacy_radius_meters,
   ]);
+
+  useEffect(() => {
+    const q = value.location.trim();
+    if (q.length < 3) {
+      setSuggestions([]);
+      setSearching(false);
+      setSearchError('');
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setSearching(true);
+      setSearchError('');
+      try {
+        const results = await searchPlaces(q, controller.signal);
+        if (!controller.signal.aborted) {
+          setSuggestions(results);
+          setOpenSuggest(results.length > 0);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setSuggestions([]);
+          setSearchError('No se pudo buscar lugares. Intenta de nuevo.');
+        }
+      } finally {
+        if (!controller.signal.aborted) setSearching(false);
+      }
+    }, 350);
+
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [value.location]);
+
+  const pickSuggestion = (place: PlaceSuggestion) => {
+    const next = {
+      ...value,
+      location: place.label,
+      latitude: place.lat,
+      longitude: place.lng,
+    };
+    onChange(next);
+    setOpenSuggest(false);
+    setSuggestions([]);
+    syncOverlays(
+      { lat: place.lat, lng: place.lng },
+      next.is_approximate_location,
+      next.privacy_radius_meters || DEFAULT_PRIVACY_RADIUS_M,
+    );
+  };
 
   return (
     <div className="space-y-3">
@@ -231,18 +228,43 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
         Ubicación *
       </label>
       <div className="relative">
-        <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
         <input
           id={inputId}
-          ref={inputRef}
           required={required}
-          className="input-field pl-10"
+          className="input-field pl-10 pr-10"
           value={value.location}
-          onChange={(e) => onChange({ ...value, location: e.target.value })}
-          placeholder="Busca el barrio, sector o zona en Google Maps"
+          onChange={(e) => {
+            onChange({ ...value, location: e.target.value });
+            setOpenSuggest(true);
+          }}
+          onFocus={() => suggestions.length > 0 && setOpenSuggest(true)}
+          onBlur={() => window.setTimeout(() => setOpenSuggest(false), 150)}
+          placeholder="Busca el barrio, sector o zona (OpenStreetMap)"
           autoComplete="off"
         />
+        {searching && (
+          <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-rose-500" />
+        )}
+        {openSuggest && suggestions.length > 0 && (
+          <ul className="absolute z-30 mt-1 w-full max-h-56 overflow-auto rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg">
+            {suggestions.map((s) => (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-2.5 text-sm hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-start gap-2"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pickSuggestion(s)}
+                >
+                  <MapPin className="w-4 h-4 mt-0.5 text-rose-500 shrink-0" />
+                  <span>{s.label}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
+      {searchError && <p className="text-xs text-amber-700 dark:text-amber-300">{searchError}</p>}
 
       <label className="flex items-start gap-3 rounded-2xl border border-rose-100 dark:border-rose-900/40 bg-rose-50/60 dark:bg-rose-950/20 px-3 py-2.5 cursor-pointer">
         <input
@@ -289,18 +311,11 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
         </div>
       )}
 
-      {!mapsAvailable || mapsError ? (
-        <div className="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-3 py-3 text-sm text-amber-900 dark:text-amber-100">
-          {mapsError ||
-            'Google Maps no está configurado (VITE_GOOGLE_MAPS_API_KEY). Puedes escribir barrio/sector manualmente; el mapa se habilitará cuando exista la clave.'}
-        </div>
-      ) : (
-        <div
-          ref={mapRef}
-          className="h-56 w-full rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden bg-gray-100 dark:bg-gray-800"
-          aria-label="Mapa de ubicación"
-        />
-      )}
+      <div
+        ref={mapEl}
+        className="h-56 w-full rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden bg-gray-100 dark:bg-gray-800 z-0"
+        aria-label="Mapa de ubicación OpenStreetMap"
+      />
 
       <div className="flex items-start gap-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 px-3 py-3 text-sm text-slate-700 dark:text-slate-200">
         <Shield className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" aria-hidden />
