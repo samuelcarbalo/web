@@ -5,7 +5,9 @@ import { useListing, useUpdateListing } from '../../hooks/useRealEstate';
 import { usePermissions } from '../../hooks/usePermissions';
 import { getMediaUrl } from '../../lib/api';
 import { DEFAULT_PRIVACY_RADIUS_M } from '../../lib/osmLocation';
+import { digitsOnly, parseCurrencyInput } from '../../lib/currencyFormat';
 import ImageUploader from '../../components/UI/ImageUploader';
+import CurrencyInput from '../../components/UI/CurrencyInput';
 import LocationPicker, {
   type LocationPickerValue,
 } from '../../components/RealEstate/LocationPicker';
@@ -53,7 +55,7 @@ const EditListing: React.FC = () => {
       setForm({
         title: listing.title,
         description: listing.description,
-        price: String(listing.price),
+        price: digitsOnly(String(Math.trunc(Number(listing.price)))),
         currency: listing.currency,
         category: listing.category,
         property_type: listing.property_type,
@@ -75,12 +77,14 @@ const EditListing: React.FC = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!locationValue.location.trim()) return;
+    const price = parseCurrencyInput(form.price);
+    if (price <= 0) return;
     updateListing.mutate(
       {
         id: listingId,
         data: {
           ...form,
-          price: Number(form.price),
+          price,
           image: image.trim(),
           location: locationValue.location.trim(),
           latitude: locationValue.latitude,
@@ -160,22 +164,26 @@ const EditListing: React.FC = () => {
               <h2 className="font-bold">Precio</h2>
             </div>
             <div className="grid grid-cols-2 gap-4">
-              <input
-                required
-                type="number"
-                min="1"
-                className="input-field"
-                value={form.price}
-                onChange={(e) => setForm({ ...form, price: e.target.value })}
-              />
-              <select
-                className="input-field"
-                value={form.currency}
-                onChange={(e) => setForm({ ...form, currency: e.target.value })}
-              >
-                <option value="COP">COP</option>
-                <option value="USD">USD</option>
-              </select>
+              <div>
+                <label className="block text-sm font-medium mb-2">Precio *</label>
+                <CurrencyInput
+                  required
+                  value={form.price}
+                  onValueChange={(digits) => setForm({ ...form, price: digits })}
+                  placeholder="$ 800.000"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-2">Moneda</label>
+                <select
+                  className="input-field"
+                  value={form.currency}
+                  onChange={(e) => setForm({ ...form, currency: e.target.value })}
+                >
+                  <option value="COP">COP</option>
+                  <option value="USD">USD</option>
+                </select>
+              </div>
             </div>
           </div>
 
