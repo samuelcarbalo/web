@@ -8,6 +8,7 @@ import { useAuthStore } from '../../store/authStore';
 import { usePermissions } from '../../hooks/usePermissions';
 import { getMediaUrl } from '../../lib/api';
 import ContactOwnerButton from '../../components/RealEstate/ContactOwnerButton';
+import ListingLocationMap from '../../components/RealEstate/ListingLocationMap';
 import ReportPublicationButton from '../../components/Moderation/ReportPublicationButton';
 import AdVisibilityUpsell from '../../components/Advertising/AdVisibilityUpsell';
 import ClassifiedAdSlot from '../../components/Advertising/ClassifiedAdSlot';
@@ -168,6 +169,14 @@ const ListingDetail: React.FC = () => {
                 {listing.description}
               </p>
             </div>
+
+            <ListingLocationMap
+              location={listing.location}
+              latitude={listing.latitude}
+              longitude={listing.longitude}
+              isApproximate={listing.is_approximate_location !== false}
+              privacyRadiusMeters={listing.privacy_radius_meters}
+            />
           </div>
 
           <div className="space-y-6">
