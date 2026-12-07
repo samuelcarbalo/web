@@ -28,7 +28,7 @@ const CreateListing: React.FC = () => {
     currency: 'COP',
     location: '',
     category: 'sale' as 'sale' | 'rent',
-    property_type: 'apartment' as 'house' | 'apartment' | 'lot' | 'commercial' | 'farm',
+    property_type: 'apartment' as 'house' | 'apartment' | 'studio' | 'lot' | 'commercial' | 'farm',
     contact_name: '',
     contact_phone: '',
     contact_email: '',
@@ -98,6 +98,7 @@ const CreateListing: React.FC = () => {
                     onChange={(e) => setForm({ ...form, property_type: e.target.value as typeof form.property_type })}>
                     <option value="house">Casa</option>
                     <option value="apartment">Apartamento</option>
+                    <option value="studio">Apartaestudio (habitación)</option>
                     <option value="lot">Lote/Terreno</option>
                     <option value="commercial">Local Comercial</option>
                     <option value="farm">Finca</option>

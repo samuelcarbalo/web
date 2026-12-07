@@ -16,8 +16,12 @@ import { ROUTES } from '../../config/seo';
 
 const CATEGORY_LABELS: Record<string, string> = { sale: 'En venta', rent: 'En alquiler' };
 const PROPERTY_LABELS: Record<string, string> = {
-  house: 'Casa', apartment: 'Apartamento', lot: 'Lote/Terreno',
-  commercial: 'Local Comercial', farm: 'Finca',
+  house: 'Casa',
+  apartment: 'Apartamento',
+  studio: 'Apartaestudio (habitación)',
+  lot: 'Lote/Terreno',
+  commercial: 'Local Comercial',
+  farm: 'Finca',
 };
 
 const ListingDetail: React.FC = () => {

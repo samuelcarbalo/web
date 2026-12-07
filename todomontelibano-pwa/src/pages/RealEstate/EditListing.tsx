@@ -17,7 +17,7 @@ const EditListing: React.FC = () => {
   const [form, setForm] = useState({
     title: '', description: '', price: '', currency: 'COP', location: '',
     category: 'sale' as 'sale' | 'rent',
-    property_type: 'apartment' as 'house' | 'apartment' | 'lot' | 'commercial' | 'farm',
+    property_type: 'apartment' as 'house' | 'apartment' | 'studio' | 'lot' | 'commercial' | 'farm',
     contact_name: '', contact_phone: '', contact_email: '',
   });
   const [image, setImage] = useState('');
@@ -94,6 +94,7 @@ const EditListing: React.FC = () => {
                   onChange={(e) => setForm({ ...form, property_type: e.target.value as typeof form.property_type })}>
                   <option value="house">Casa</option>
                   <option value="apartment">Apartamento</option>
+                  <option value="studio">Apartaestudio (habitación)</option>
                   <option value="lot">Lote</option>
                   <option value="commercial">Local</option>
                   <option value="farm">Finca</option>

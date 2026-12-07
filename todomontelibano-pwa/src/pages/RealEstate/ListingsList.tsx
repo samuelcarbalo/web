@@ -17,6 +17,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 const PROPERTY_LABELS: Record<string, string> = {
   house: 'Casa',
   apartment: 'Apartamento',
+  studio: 'Apartaestudio (habitación)',
   lot: 'Lote/Terreno',
   commercial: 'Local Comercial',
   farm: 'Finca',
