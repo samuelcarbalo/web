@@ -137,6 +137,10 @@ export interface RealEstateOffer {
   currency: string;
   image?: string;
   location: string;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  is_approximate_location?: boolean;
+  privacy_radius_meters?: number;
   category: 'sale' | 'rent';
   property_type: 'house' | 'apartment' | 'studio' | 'lot' | 'commercial' | 'farm';
   contact_name?: string;

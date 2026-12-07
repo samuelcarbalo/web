@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, House, MapPin, DollarSign, FileText, ImagePlus } from 'lucide-react';
+import { ChevronLeft, House, DollarSign, FileText, ImagePlus } from 'lucide-react';
 import { useCreateListing } from '../../hooks/useRealEstate';
 import { useAuthStore } from '../../store/authStore';
 import InsufficientCreditsAlert from '../../components/Credits/InsufficientCreditsAlert';
@@ -10,8 +10,12 @@ import {
   canBypassCreditCheck,
   hasEnoughCreditsFor,
 } from '../../config/credits';
+import { DEFAULT_PRIVACY_RADIUS_M } from '../../lib/osmLocation';
 import ImageUploader from '../../components/UI/ImageUploader';
 import LegalConsent from '../../components/Legal/LegalConsent';
+import LocationPicker, {
+  type LocationPickerValue,
+} from '../../components/RealEstate/LocationPicker';
 
 const CreateListing: React.FC = () => {
   const navigate = useNavigate();
@@ -26,12 +30,18 @@ const CreateListing: React.FC = () => {
     description: '',
     price: '',
     currency: 'COP',
-    location: '',
     category: 'sale' as 'sale' | 'rent',
     property_type: 'apartment' as 'house' | 'apartment' | 'studio' | 'lot' | 'commercial' | 'farm',
     contact_name: '',
     contact_phone: '',
     contact_email: '',
+  });
+  const [locationValue, setLocationValue] = useState<LocationPickerValue>({
+    location: '',
+    latitude: null,
+    longitude: null,
+    is_approximate_location: true,
+    privacy_radius_meters: DEFAULT_PRIVACY_RADIUS_M,
   });
   const [image, setImage] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -43,8 +53,18 @@ const CreateListing: React.FC = () => {
       return;
     }
     if (!acceptedTerms) return;
+    if (!locationValue.location.trim()) return;
     createListing.mutate(
-      { ...form, price: Number(form.price), image: image.trim() },
+      {
+        ...form,
+        price: Number(form.price),
+        image: image.trim(),
+        location: locationValue.location.trim(),
+        latitude: locationValue.latitude,
+        longitude: locationValue.longitude,
+        is_approximate_location: locationValue.is_approximate_location,
+        privacy_radius_meters: locationValue.privacy_radius_meters,
+      },
       { onSuccess: (data) => navigate(`/real-estate/${data.id}`) },
     );
   };
@@ -105,15 +125,7 @@ const CreateListing: React.FC = () => {
                   </select>
                 </div>
               </div>
-              <div>
-                <label className="block text-sm font-medium mb-2">Ubicación *</label>
-                <div className="relative">
-                  <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                  <input required className="input-field pl-10" value={form.location}
-                    onChange={(e) => setForm({ ...form, location: e.target.value })}
-                    placeholder="Ciudad, barrio o dirección" />
-                </div>
-              </div>
+              <LocationPicker value={locationValue} onChange={setLocationValue} />
             </div>
           </div>
 

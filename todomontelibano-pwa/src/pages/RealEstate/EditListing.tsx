@@ -1,10 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ChevronLeft, House, MapPin, DollarSign, FileText, ImagePlus } from 'lucide-react';
+import { ChevronLeft, House, DollarSign, FileText, ImagePlus } from 'lucide-react';
 import { useListing, useUpdateListing } from '../../hooks/useRealEstate';
 import { usePermissions } from '../../hooks/usePermissions';
 import { getMediaUrl } from '../../lib/api';
+import { DEFAULT_PRIVACY_RADIUS_M } from '../../lib/osmLocation';
 import ImageUploader from '../../components/UI/ImageUploader';
+import LocationPicker, {
+  type LocationPickerValue,
+} from '../../components/RealEstate/LocationPicker';
+
+function toCoord(value: number | string | null | undefined): number | null {
+  if (value == null || value === '') return null;
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) ? n : null;
+}
 
 const EditListing: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -15,10 +25,22 @@ const EditListing: React.FC = () => {
   const updateListing = useUpdateListing();
 
   const [form, setForm] = useState({
-    title: '', description: '', price: '', currency: 'COP', location: '',
+    title: '',
+    description: '',
+    price: '',
+    currency: 'COP',
     category: 'sale' as 'sale' | 'rent',
     property_type: 'apartment' as 'house' | 'apartment' | 'studio' | 'lot' | 'commercial' | 'farm',
-    contact_name: '', contact_phone: '', contact_email: '',
+    contact_name: '',
+    contact_phone: '',
+    contact_email: '',
+  });
+  const [locationValue, setLocationValue] = useState<LocationPickerValue>({
+    location: '',
+    latitude: null,
+    longitude: null,
+    is_approximate_location: true,
+    privacy_radius_meters: DEFAULT_PRIVACY_RADIUS_M,
   });
   const [image, setImage] = useState('');
 
@@ -33,12 +55,18 @@ const EditListing: React.FC = () => {
         description: listing.description,
         price: String(listing.price),
         currency: listing.currency,
-        location: listing.location,
         category: listing.category,
         property_type: listing.property_type,
         contact_name: listing.contact_name || '',
         contact_phone: listing.contact_phone || '',
         contact_email: listing.contact_email || '',
+      });
+      setLocationValue({
+        location: listing.location || '',
+        latitude: toCoord(listing.latitude),
+        longitude: toCoord(listing.longitude),
+        is_approximate_location: listing.is_approximate_location !== false,
+        privacy_radius_meters: listing.privacy_radius_meters || DEFAULT_PRIVACY_RADIUS_M,
       });
       setImage(getMediaUrl(listing.image) || listing.image || '');
     }
@@ -46,10 +74,20 @@ const EditListing: React.FC = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!locationValue.location.trim()) return;
     updateListing.mutate(
       {
         id: listingId,
-        data: { ...form, price: Number(form.price), image: image.trim() },
+        data: {
+          ...form,
+          price: Number(form.price),
+          image: image.trim(),
+          location: locationValue.location.trim(),
+          latitude: locationValue.latitude,
+          longitude: locationValue.longitude,
+          is_approximate_location: locationValue.is_approximate_location,
+          privacy_radius_meters: locationValue.privacy_radius_meters,
+        },
       },
       { onSuccess: () => navigate(`/real-estate/${listingId}`) },
     );
@@ -82,16 +120,28 @@ const EditListing: React.FC = () => {
               <h2 className="font-bold">Información básica</h2>
             </div>
             <div className="space-y-4">
-              <input required className="input-field" value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })} />
+              <input
+                required
+                className="input-field"
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+              />
               <div className="grid grid-cols-2 gap-4">
-                <select className="input-field" value={form.category}
-                  onChange={(e) => setForm({ ...form, category: e.target.value as 'sale' | 'rent' })}>
+                <select
+                  className="input-field"
+                  value={form.category}
+                  onChange={(e) => setForm({ ...form, category: e.target.value as 'sale' | 'rent' })}
+                >
                   <option value="sale">Venta</option>
                   <option value="rent">Alquiler</option>
                 </select>
-                <select className="input-field" value={form.property_type}
-                  onChange={(e) => setForm({ ...form, property_type: e.target.value as typeof form.property_type })}>
+                <select
+                  className="input-field"
+                  value={form.property_type}
+                  onChange={(e) =>
+                    setForm({ ...form, property_type: e.target.value as typeof form.property_type })
+                  }
+                >
                   <option value="house">Casa</option>
                   <option value="apartment">Apartamento</option>
                   <option value="studio">Apartaestudio (habitación)</option>
@@ -100,11 +150,7 @@ const EditListing: React.FC = () => {
                   <option value="farm">Finca</option>
                 </select>
               </div>
-              <div className="relative">
-                <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <input required className="input-field pl-10" value={form.location}
-                  onChange={(e) => setForm({ ...form, location: e.target.value })} />
-              </div>
+              <LocationPicker value={locationValue} onChange={setLocationValue} />
             </div>
           </div>
 
@@ -114,10 +160,19 @@ const EditListing: React.FC = () => {
               <h2 className="font-bold">Precio</h2>
             </div>
             <div className="grid grid-cols-2 gap-4">
-              <input required type="number" min="1" className="input-field" value={form.price}
-                onChange={(e) => setForm({ ...form, price: e.target.value })} />
-              <select className="input-field" value={form.currency}
-                onChange={(e) => setForm({ ...form, currency: e.target.value })}>
+              <input
+                required
+                type="number"
+                min="1"
+                className="input-field"
+                value={form.price}
+                onChange={(e) => setForm({ ...form, price: e.target.value })}
+              />
+              <select
+                className="input-field"
+                value={form.currency}
+                onChange={(e) => setForm({ ...form, currency: e.target.value })}
+              >
                 <option value="COP">COP</option>
                 <option value="USD">USD</option>
               </select>
@@ -126,12 +181,19 @@ const EditListing: React.FC = () => {
 
           <div className="card">
             <FileText className="w-5 h-5 text-violet-600 mb-4" />
-            <textarea required rows={5} className="input-field" value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })} />
+            <textarea
+              required
+              rows={5}
+              className="input-field"
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+            />
           </div>
 
           <div className="card">
-            <h2 className="font-bold mb-4 flex items-center gap-2"><ImagePlus className="w-5 h-5" /> Imagen</h2>
+            <h2 className="font-bold mb-4 flex items-center gap-2">
+              <ImagePlus className="w-5 h-5" /> Imagen
+            </h2>
             <ImageUploader
               id="listing-image-edit"
               label="Foto principal"
@@ -142,17 +204,35 @@ const EditListing: React.FC = () => {
           </div>
 
           <div className="card space-y-4">
-            <input className="input-field" placeholder="Contacto" value={form.contact_name}
-              onChange={(e) => setForm({ ...form, contact_name: e.target.value })} />
-            <input className="input-field" placeholder="Teléfono" value={form.contact_phone}
-              onChange={(e) => setForm({ ...form, contact_phone: e.target.value })} />
-            <input className="input-field" placeholder="Email" value={form.contact_email}
-              onChange={(e) => setForm({ ...form, contact_email: e.target.value })} />
+            <input
+              className="input-field"
+              placeholder="Contacto"
+              value={form.contact_name}
+              onChange={(e) => setForm({ ...form, contact_name: e.target.value })}
+            />
+            <input
+              className="input-field"
+              placeholder="Teléfono"
+              value={form.contact_phone}
+              onChange={(e) => setForm({ ...form, contact_phone: e.target.value })}
+            />
+            <input
+              className="input-field"
+              placeholder="Email"
+              value={form.contact_email}
+              onChange={(e) => setForm({ ...form, contact_email: e.target.value })}
+            />
           </div>
 
           <div className="flex gap-4">
-            <button type="button" onClick={() => navigate(-1)} className="flex-1 btn-secondary py-3">Cancelar</button>
-            <button type="submit" disabled={updateListing.isPending} className="flex-1 btn-primary py-3 disabled:opacity-50">
+            <button type="button" onClick={() => navigate(-1)} className="flex-1 btn-secondary py-3">
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={updateListing.isPending}
+              className="flex-1 btn-primary py-3 disabled:opacity-50"
+            >
               {updateListing.isPending ? 'Guardando...' : 'Guardar cambios'}
             </button>
           </div>
