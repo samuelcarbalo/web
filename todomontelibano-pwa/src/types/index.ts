@@ -138,7 +138,7 @@ export interface RealEstateOffer {
   image?: string;
   location: string;
   category: 'sale' | 'rent';
-  property_type: 'house' | 'apartment' | 'lot' | 'commercial' | 'farm';
+  property_type: 'house' | 'apartment' | 'studio' | 'lot' | 'commercial' | 'farm';
   contact_name?: string;
   contact_phone?: string;
   contact_email?: string;
