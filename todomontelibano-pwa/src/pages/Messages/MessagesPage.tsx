@@ -58,6 +58,7 @@ const MessagesPage: React.FC = () => {
           >
             {activeId ? (
               <ChatWindow
+                key={activeId}
                 conversationId={activeId}
                 onBack={handleBack}
                 showBack
