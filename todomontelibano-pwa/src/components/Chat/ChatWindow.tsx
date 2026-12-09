@@ -50,8 +50,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
   onBack,
   showBack = false,
 }) => {
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
   const openedRef = useRef(false);
   const lastAfterRef = useRef<string | null>(null);
@@ -111,8 +110,13 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
     : null;
   lastAfterRef.current = lastConfirmedAt;
 
-  const scrollToEnd = useCallback((behavior: ScrollBehavior) => {
-    messagesEndRef.current?.scrollIntoView({ behavior });
+  const scrollToBottom = useCallback((smooth = true) => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    container.scrollTo({
+      top: container.scrollHeight,
+      behavior: smooth ? 'smooth' : 'auto',
+    });
   }, []);
 
   useEffect(() => {
@@ -123,12 +127,11 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
 
   useEffect(() => {
     if (!visibleMessages.length) return;
-    const behavior: ScrollBehavior = openedRef.current ? 'smooth' : 'auto';
     if (!openedRef.current || stickRef.current) {
-      scrollToEnd(behavior);
+      scrollToBottom(openedRef.current);
       openedRef.current = true;
     }
-  }, [visibleMessages, scrollToEnd]);
+  }, [visibleMessages, scrollToBottom]);
 
   useEffect(() => {
     if (conversationId) {
@@ -223,7 +226,6 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
     };
     stickRef.current = true;
     setPending((current) => [...current, optimistic]);
-    requestAnimationFrame(() => scrollToEnd('smooth'));
     deliver(tempId, text);
   };
 
@@ -236,7 +238,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
   };
 
   const handleScroll = () => {
-    const container = containerRef.current;
+    const container = messagesContainerRef.current;
     if (!container) return;
     const distance = container.scrollHeight - container.scrollTop - container.clientHeight;
     stickRef.current = distance < 120;
@@ -255,7 +257,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
   }
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex h-full min-h-0 flex-col">
       <ChatHeader
         conversation={conversation}
         isTyping={!!typingUser}
@@ -265,9 +267,9 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
       />
 
       <div
-        ref={containerRef}
+        ref={messagesContainerRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto px-4 py-4"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4"
       >
         {isFetchingNextPage && (
           <div className="flex justify-center py-2">
@@ -277,7 +279,6 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
         {visibleMessages.map((msg) => (
           <MessageBubble key={msg.id} message={msg} onRetry={handleRetry} />
         ))}
-        <div ref={messagesEndRef} />
       </div>
 
       {!isConnected && (

@@ -56,7 +56,7 @@ const ChatList: React.FC<ChatListProps> = ({
   }
 
   return (
-    <div className="overflow-y-auto flex-1">
+    <div className="min-h-0 flex-1 overflow-y-auto">
       {conversations.map((conv) => {
         const other = conv.other_participant;
         const Icon = typeIcon(conv.conversation_type);
