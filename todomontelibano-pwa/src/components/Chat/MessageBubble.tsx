@@ -1,10 +1,11 @@
 import React from 'react';
-import { CheckCheck } from 'lucide-react';
+import { AlertCircle, CheckCheck, Clock } from 'lucide-react';
 import type { Message } from '../../types/chat';
 import { useAuthStore } from '../../store/authStore';
 
 interface MessageBubbleProps {
   message: Message;
+  onRetry?: (message: Message) => void;
 }
 
 const formatTime = (dateStr: string) => {
@@ -12,9 +13,10 @@ const formatTime = (dateStr: string) => {
   return date.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
 };
 
-const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
+const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onRetry }) => {
   const userId = useAuthStore((state) => state.user?.id);
   const isOwn = userId ? message.sender?.id === userId : message.is_own;
+  const status = message.status ?? (isOwn ? 'sent' : undefined);
 
   return (
     <div className={`flex ${isOwn ? 'justify-end' : 'justify-start'} mb-3`}>
@@ -40,8 +42,24 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
             <span className="text-[10px] italic mr-1">editado</span>
           )}
           <span className="text-[10px]">{formatTime(message.created_at)}</span>
-          {isOwn && <CheckCheck className="w-3 h-3" />}
+          {isOwn && status === 'sending' && (
+            <Clock className="w-3 h-3 animate-pulse opacity-80" aria-label="Enviando" />
+          )}
+          {isOwn && status === 'sent' && <CheckCheck className="w-3 h-3" aria-label="Enviado" />}
+          {isOwn && status === 'error' && (
+            <AlertCircle className="w-3 h-3 text-red-200" aria-label="No se envió" />
+          )}
         </div>
+        {isOwn && status === 'error' && (
+          <button
+            type="button"
+            onClick={() => onRetry?.(message)}
+            className="mt-2 inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-white/25"
+          >
+            <AlertCircle className="w-3 h-3" />
+            Reintentar
+          </button>
+        )}
       </div>
     </div>
   );

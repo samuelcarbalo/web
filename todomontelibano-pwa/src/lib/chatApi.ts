@@ -36,7 +36,10 @@ export const startRealEstateChat = async (data: StartRealEstateChatPayload) => {
   return response.data;
 };
 
-export const getMessages = async (conversationId: string, params?: { page?: number; before?: string }) => {
+export const getMessages = async (
+  conversationId: string,
+  params?: { page?: number; before?: string; after?: string; after_id?: string },
+) => {
   const response = await api.get<PaginatedResponse<Message>>(
     `/messaging/conversations/${conversationId}/messages/`,
     { params }

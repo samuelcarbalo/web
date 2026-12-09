@@ -1,20 +1,48 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import ChatHeader from './ChatHeader';
 import ChatComposer from './ChatComposer';
 import MessageBubble from './MessageBubble';
 import {
+  chatKeys,
   useConversation,
   useMessages,
   useSendMessage,
   useMarkAsRead,
 } from '../../hooks/useChat';
 import { useChatSocket } from '../../hooks/useChatSocket';
-import type { Message } from '../../types/chat';
+import { getMessages } from '../../lib/chatApi';
+import { useAuthStore } from '../../store/authStore';
+import type { ChatUser, Message } from '../../types/chat';
 
 interface ChatWindowProps {
   conversationId: string;
   onBack?: () => void;
   showBack?: boolean;
+}
+
+const POLL_MS = 4000;
+
+function byTime(a: Message, b: Message) {
+  const delta = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+  if (delta !== 0) return delta;
+  return a.id.localeCompare(b.id);
+}
+
+function upsertIntoCache(
+  old: { pages: { results: Message[] }[] } | undefined,
+  incoming: Message[],
+) {
+  if (!old?.pages?.length || !incoming.length) return old;
+  const known = new Set(old.pages.flatMap((page) => page.results.map((item) => item.id)));
+  const fresh = incoming.filter((item) => item.id && !known.has(item.id));
+  if (!fresh.length) return old;
+  return {
+    ...old,
+    pages: old.pages.map((page, index) =>
+      index === 0 ? { ...page, results: [...page.results, ...fresh] } : page,
+    ),
+  };
 }
 
 const ChatWindow: React.FC<ChatWindowProps> = ({
@@ -24,8 +52,14 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
 }) => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const stickRef = useRef(true);
+  const openedRef = useRef(false);
+  const lastAfterRef = useRef<string | null>(null);
   const [typingUser, setTypingUser] = useState<string | null>(null);
+  const [pending, setPending] = useState<Message[]>([]);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queryClient = useQueryClient();
+  const authUser = useAuthStore((state) => state.user);
 
   const { data: conversation } = useConversation(conversationId);
   const { data: messagesData, fetchNextPage, hasNextPage, isFetchingNextPage } =
@@ -43,38 +77,172 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
     }
   }, []);
 
-  const { isConnected, sendWsMessage, notifyTyping, markRead } = useChatSocket({
+  const { isConnected, notifyTyping, markRead } = useChatSocket({
     conversationId,
     enabled: !!conversationId,
     onTyping: handleTyping,
   });
 
-  const allMessages: Message[] =
-    messagesData?.pages.flatMap((page) => page.results) ?? [];
+  const serverMessages: Message[] = useMemo(
+    () => (messagesData?.pages.flatMap((page) => page.results) ?? []).slice().sort(byTime),
+    [messagesData],
+  );
+
+  const visibleMessages = useMemo(() => {
+    const userId = authUser?.id;
+    const claimed = new Set<string>();
+    const stillPending = pending.filter((item) => {
+      if (item.status === 'error') return true;
+      const match = serverMessages.find(
+        (message) =>
+          !claimed.has(message.id) &&
+          message.body === item.body &&
+          (!userId || message.sender?.id === userId),
+      );
+      if (!match) return true;
+      claimed.add(match.id);
+      return false;
+    });
+    return [...serverMessages, ...stillPending].sort(byTime);
+  }, [authUser?.id, pending, serverMessages]);
+
+  const lastConfirmedAt = serverMessages.length
+    ? serverMessages[serverMessages.length - 1].created_at
+    : null;
+  lastAfterRef.current = lastConfirmedAt;
+
+  const scrollToEnd = useCallback((behavior: ScrollBehavior) => {
+    messagesEndRef.current?.scrollIntoView({ behavior });
+  }, []);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [allMessages.length]);
+    openedRef.current = false;
+    setPending([]);
+    stickRef.current = true;
+  }, [conversationId]);
+
+  useEffect(() => {
+    if (!visibleMessages.length) return;
+    const behavior: ScrollBehavior = openedRef.current ? 'smooth' : 'auto';
+    if (!openedRef.current || stickRef.current) {
+      scrollToEnd(behavior);
+      openedRef.current = true;
+    }
+  }, [visibleMessages, scrollToEnd]);
 
   useEffect(() => {
     if (conversationId) {
       markReadMutation.mutate();
       markRead();
     }
+    // Solo al abrir la conversación.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
 
-  const handleSend = async (text: string) => {
-    const sentViaWs = sendWsMessage(text);
-    if (!sentViaWs) {
-      await sendMutation.mutateAsync({ body: text });
-    }
+  useEffect(() => {
+    if (!conversationId) return;
+    const tick = () => {
+      const after = lastAfterRef.current;
+      if (!after) return;
+      void getMessages(conversationId, { after })
+        .then((page) => {
+          const fresh = page.results ?? [];
+          if (!fresh.length) return;
+          queryClient.setQueryData(chatKeys.messages(conversationId), (old) =>
+            upsertIntoCache(old as { pages: { results: Message[] }[] } | undefined, fresh),
+          );
+        })
+        .catch(() => {
+          /* el siguiente ciclo reintenta sin spinner */
+        });
+    };
+    let timer = 0;
+    const stop = () => {
+      if (!timer) return;
+      window.clearInterval(timer);
+      timer = 0;
+    };
+    const start = () => {
+      if (timer || document.visibilityState !== 'visible') return;
+      timer = window.setInterval(tick, POLL_MS);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') start();
+      else stop();
+    };
+    onVisibility();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [conversationId, queryClient]);
+
+  const sender = useMemo<ChatUser>(() => ({
+    id: authUser?.id || '',
+    email: authUser?.email || '',
+    username: authUser?.email?.split('@')[0] || '',
+    first_name: authUser?.first_name || '',
+    last_name: authUser?.last_name || '',
+    full_name: [authUser?.first_name, authUser?.last_name].filter(Boolean).join(' ') || authUser?.email || '',
+  }), [authUser]);
+
+  const deliver = useCallback((tempId: string, text: string) => {
+    sendMutation.mutate(
+      { body: text },
+      {
+        onSuccess: (saved) => {
+          queryClient.setQueryData(chatKeys.messages(conversationId), (old) =>
+            upsertIntoCache(old as { pages: { results: Message[] }[] } | undefined, [saved]),
+          );
+          setPending((current) => current.filter((item) => item.id !== tempId));
+          queryClient.invalidateQueries({ queryKey: chatKeys.list() });
+        },
+        onError: () => {
+          setPending((current) =>
+            current.map((item) => (item.id === tempId ? { ...item, status: 'error' } : item)),
+          );
+        },
+      },
+    );
+  }, [conversationId, queryClient, sendMutation]);
+
+  const handleSend = (text: string) => {
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const optimistic: Message = {
+      id: tempId,
+      conversation: conversationId,
+      sender,
+      body: text,
+      is_edited: false,
+      edited_at: null,
+      is_deleted: false,
+      created_at: new Date().toISOString(),
+      is_own: true,
+      status: 'sending',
+    };
+    stickRef.current = true;
+    setPending((current) => [...current, optimistic]);
+    requestAnimationFrame(() => scrollToEnd('smooth'));
+    deliver(tempId, text);
+  };
+
+  const handleRetry = (message: Message) => {
+    stickRef.current = true;
+    setPending((current) =>
+      current.map((item) => (item.id === message.id ? { ...item, status: 'sending' } : item)),
+    );
+    deliver(message.id, message.body);
   };
 
   const handleScroll = () => {
     const container = containerRef.current;
-    if (!container || !hasNextPage || isFetchingNextPage) return;
-    if (container.scrollTop < 100) {
-      fetchNextPage();
+    if (!container) return;
+    const distance = container.scrollHeight - container.scrollTop - container.clientHeight;
+    stickRef.current = distance < 120;
+    if (container.scrollTop < 80 && hasNextPage && !isFetchingNextPage) {
+      stickRef.current = false;
+      void fetchNextPage();
     }
   };
 
@@ -106,8 +274,8 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
             <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-violet-600" />
           </div>
         )}
-        {allMessages.map((msg) => (
-          <MessageBubble key={msg.id} message={msg} />
+        {visibleMessages.map((msg) => (
+          <MessageBubble key={msg.id} message={msg} onRetry={handleRetry} />
         ))}
         <div ref={messagesEndRef} />
       </div>
@@ -118,11 +286,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
         </div>
       )}
 
-      <ChatComposer
-        onSend={handleSend}
-        onTyping={notifyTyping}
-        disabled={sendMutation.isPending}
-      />
+      <ChatComposer onSend={handleSend} onTyping={notifyTyping} />
     </div>
   );
 };
