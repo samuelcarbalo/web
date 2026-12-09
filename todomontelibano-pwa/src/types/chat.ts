@@ -42,6 +42,8 @@ export interface ConversationParticipant {
   is_muted: boolean;
 }
 
+export type MessageStatus = 'sending' | 'sent' | 'error';
+
 export interface Message {
   id: string;
   conversation: string;
@@ -52,6 +54,8 @@ export interface Message {
   is_deleted: boolean;
   created_at: string;
   is_own: boolean;
+  /** Estado local del envío. Los mensajes del servidor no lo traen. */
+  status?: MessageStatus;
 }
 
 export interface CreateConversationPayload {

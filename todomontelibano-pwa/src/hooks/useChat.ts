@@ -58,7 +58,6 @@ export const useMessages = (conversationId: string | undefined) => {
       return undefined;
     },
     enabled: !!conversationId,
-    refetchInterval: 10000,
   });
 };
 

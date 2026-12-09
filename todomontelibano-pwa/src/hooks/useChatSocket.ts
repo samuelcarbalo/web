@@ -23,7 +23,6 @@ export const useChatSocket = ({
   const queryClient = useQueryClient();
   const [isConnected, setIsConnected] = useState(false);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectAttemptRef = useRef(0);
 
@@ -117,17 +116,7 @@ export const useChatSocket = ({
   useEffect(() => {
     connect();
 
-    if (conversationId && enabled) {
-      pollRef.current = setInterval(() => {
-        if (wsRef.current?.readyState !== WebSocket.OPEN) {
-          void queryClient.invalidateQueries({ queryKey: chatKeys.messages(conversationId) });
-          void queryClient.invalidateQueries({ queryKey: chatKeys.all });
-        }
-      }, 20_000);
-    }
-
     return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
       closeSocket();
