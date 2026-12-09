@@ -30,10 +30,10 @@ const MessagesPage: React.FC = () => {
   return (
     <div className="page-container page-section">
       <div className="card-static !p-0 overflow-hidden h-[calc(100vh-10rem)] md:h-[calc(100vh-8rem)]">
-        <div className="grid grid-cols-1 lg:grid-cols-[340px_1fr] h-full">
+        <div className="grid h-full min-h-0 grid-cols-1 lg:grid-cols-[340px_1fr]">
           {/* Sidebar — lista de conversaciones */}
           <div
-            className={`border-r border-gray-200/80 dark:border-gray-800/80 flex flex-col h-full ${
+            className={`flex h-full min-h-0 flex-col border-r border-gray-200/80 dark:border-gray-800/80 ${
               showMobileChat ? 'hidden lg:flex' : 'flex'
             }`}
           >
@@ -52,7 +52,7 @@ const MessagesPage: React.FC = () => {
 
           {/* Ventana de chat */}
           <div
-            className={`flex flex-col h-full ${
+            className={`flex h-full min-h-0 flex-col ${
               showMobileChat ? 'flex' : 'hidden lg:flex'
             }`}
           >
