@@ -4,6 +4,8 @@ import { getWebSocketUrl } from '../lib/chatApi';
 import { openSafeWebSocket } from '../lib/notificationsRealtime';
 import { getWsReconnectDelay, shouldReconnectWebSocket } from '../lib/wsReconnect';
 import { chatKeys } from './useChat';
+import { notificationKeys } from './useNotifications';
+import { markConversationAsRead } from '../lib/chatApi';
 import type { ChatWebSocketEvent, Message } from '../types/chat';
 
 interface UseChatSocketOptions {
@@ -101,7 +103,15 @@ export const useChatSocket = ({
               };
             }
           );
-          void queryClient.invalidateQueries({ queryKey: chatKeys.all });
+          void queryClient.invalidateQueries({ queryKey: chatKeys.list() });
+          if (conversationId && document.visibilityState === 'visible') {
+            void markConversationAsRead(conversationId)
+              .catch(() => undefined)
+              .finally(() => {
+                void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+                void queryClient.invalidateQueries({ queryKey: chatKeys.unread() });
+              });
+          }
         } else if (data.type === 'typing' && onTyping) {
           onTyping(data.user_id, data.username, data.action);
         } else if (data.type === 'presence' && onPresence) {

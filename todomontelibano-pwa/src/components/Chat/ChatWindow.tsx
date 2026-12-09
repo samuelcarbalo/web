@@ -12,6 +12,8 @@ import {
 } from '../../hooks/useChat';
 import { useChatSocket } from '../../hooks/useChatSocket';
 import { getMessages } from '../../lib/chatApi';
+import { setActiveConversationId } from '../../lib/activeChat';
+import { notificationKeys } from '../../hooks/useNotifications';
 import { useAuthStore } from '../../store/authStore';
 import type { ChatUser, Message } from '../../types/chat';
 
@@ -155,11 +157,16 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
   }, [conversationId, pinToBottom]);
 
   useEffect(() => {
-    if (conversationId) {
+    setActiveConversationId(conversationId);
+    return () => setActiveConversationId(null);
+  }, [conversationId]);
+
+  useEffect(() => {
+    if (conversationId && document.visibilityState === 'visible') {
       markReadMutation.mutate();
       markRead();
     }
-    // Solo al abrir la conversación.
+    // Al abrir la conversación, y otra vez si el usuario vuelve a la pestaña.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
 
@@ -171,10 +178,14 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
       void getMessages(conversationId, { after })
         .then((page) => {
           const fresh = page.results ?? [];
-          if (!fresh.length) return;
-          queryClient.setQueryData(chatKeys.messages(conversationId), (old) =>
-            upsertIntoCache(old as { pages: { results: Message[] }[] } | undefined, fresh),
-          );
+          if (fresh.length) {
+            queryClient.setQueryData(chatKeys.messages(conversationId), (old) =>
+              upsertIntoCache(old as { pages: { results: Message[] }[] } | undefined, fresh),
+            );
+          }
+          void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+          void queryClient.invalidateQueries({ queryKey: chatKeys.unread() });
+          void queryClient.invalidateQueries({ queryKey: chatKeys.list() });
         })
         .catch(() => {
           /* el siguiente ciclo reintenta sin spinner */
@@ -191,8 +202,11 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
       timer = window.setInterval(tick, POLL_MS);
     };
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') start();
-      else stop();
+      if (document.visibilityState === 'visible') {
+        markReadMutation.mutate();
+        markRead();
+        start();
+      } else stop();
     };
     onVisibility();
     document.addEventListener('visibilitychange', onVisibility);

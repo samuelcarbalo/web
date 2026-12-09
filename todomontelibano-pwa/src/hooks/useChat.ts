@@ -10,6 +10,7 @@ import {
   startRealEstateChat,
 } from '../lib/chatApi';
 import type { SendMessagePayload, StartRealEstateChatPayload } from '../types/chat';
+import { notificationKeys } from './useNotifications';
 
 export const chatKeys = {
   all: ['conversations'] as const,
@@ -88,7 +89,9 @@ export const useMarkAsRead = (conversationId: string) => {
   return useMutation({
     mutationFn: () => markConversationAsRead(conversationId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: chatKeys.all });
+      queryClient.invalidateQueries({ queryKey: chatKeys.list() });
+      queryClient.invalidateQueries({ queryKey: chatKeys.unread() });
+      queryClient.invalidateQueries({ queryKey: notificationKeys.all });
     },
   });
 };

@@ -14,6 +14,12 @@ import {
   WS_CLOSE_UNAUTHORIZED,
 } from '../lib/wsReconnect';
 import { notificationKeys } from './useNotifications';
+import { chatKeys } from './useChat';
+import { markConversationAsRead } from '../lib/chatApi';
+import {
+  conversationIdFromNotification,
+  isFocusedOnConversation,
+} from '../lib/activeChat';
 import type { Notification } from '../types/notification';
 
 /** Tras agotar reintentos WS, cae a polling HTTP cada 15s. */
@@ -116,16 +122,27 @@ export function useNotificationSocket(enabled: boolean) {
           };
           if (data.type !== 'notification.new' || !data.notification) return;
 
+          const n = data.notification;
+          const chatId = conversationIdFromNotification(n);
+          if (n.type === 'chat_message' && isFocusedOnConversation(chatId)) {
+            void markConversationAsRead(chatId!)
+              .catch(() => undefined)
+              .finally(() => {
+                void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+                void queryClient.invalidateQueries({ queryKey: chatKeys.unread() });
+                void queryClient.invalidateQueries({ queryKey: chatKeys.list() });
+              });
+            return;
+          }
+
           void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
           void queryClient.invalidateQueries({ queryKey: ['me'] });
           void queryClient.invalidateQueries({ queryKey: ['payment-orders'] });
-
-          const n = data.notification;
           if (String(n.type).startsWith('payment_')) {
             void showLocalPaymentNotification(n);
           }
           if (n.type === 'chat_message') {
-            void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+            void queryClient.invalidateQueries({ queryKey: chatKeys.all });
           }
         } catch {
           /* ignore malformed frames */
