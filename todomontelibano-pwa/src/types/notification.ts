@@ -12,6 +12,8 @@ export interface Notification {
   extra_data: {
     title?: string;
     link?: string;
+    conversation_id?: string;
+    sender_id?: string;
     application_id?: string;
     status?: string;
     order_id?: string;
