@@ -1,5 +1,5 @@
 import React from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   MapPin, ChevronLeft, Share2, DollarSign, Calendar, Phone, Mail, User, Key, RefreshCw, Trash2,
 } from 'lucide-react';
@@ -8,12 +8,14 @@ import { useAuthStore } from '../../store/authStore';
 import { usePermissions } from '../../hooks/usePermissions';
 import { getMediaUrl } from '../../lib/api';
 import ContactOwnerButton from '../../components/RealEstate/ContactOwnerButton';
+import ListingImageGallery from '../../components/RealEstate/ListingImageGallery';
 import ListingLocationMap from '../../components/RealEstate/ListingLocationMap';
 import ReportPublicationButton from '../../components/Moderation/ReportPublicationButton';
 import AdVisibilityUpsell from '../../components/Advertising/AdVisibilityUpsell';
 import ClassifiedAdSlot from '../../components/Advertising/ClassifiedAdSlot';
 import SeoEntityPage from '../../components/SEO/SeoEntityPage';
 import { ROUTES } from '../../config/seo';
+import { setAuthRedirect, withRedirect } from '../../lib/authRedirect';
 
 const CATEGORY_LABELS: Record<string, string> = { sale: 'En venta', rent: 'En alquiler' };
 const PROPERTY_LABELS: Record<string, string> = {
@@ -27,6 +29,7 @@ const PROPERTY_LABELS: Record<string, string> = {
 
 const ListingDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const listingId = id || '';
   const { isAuthenticated } = useAuthStore();
@@ -39,6 +42,12 @@ const ListingDetail: React.FC = () => {
   const isOwner = checkIsOwner(listing);
 
   const listingPath = ROUTES.bienesRaicesDetail(listingId);
+  const contactReturn = `${location.pathname}${location.search}#contacto`;
+
+  React.useEffect(() => {
+    if (!listing || location.hash !== '#contacto') return;
+    document.getElementById('contacto')?.scrollIntoView({ block: 'start' });
+  }, [listing, location.hash]);
 
   const handleDelete = () => {
     if (confirm('¿Eliminar esta publicación?')) {
@@ -155,13 +164,11 @@ const ListingDetail: React.FC = () => {
         />
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-6">
-            <div className="rounded-3xl overflow-hidden aspect-video bg-gray-100 dark:bg-gray-800">
-              {listing.image ? (
-                <img src={getMediaUrl(listing.image)} alt={listing.title} className="w-full h-full object-cover" />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-gray-400">Sin imagen</div>
-              )}
-            </div>
+            <ListingImageGallery
+              title={listing.title}
+              image={listing.image}
+              images={listing.images}
+            />
 
             <div className="card-static">
               <h2 className="text-lg font-bold mb-4">Descripción</h2>
@@ -180,7 +187,7 @@ const ListingDetail: React.FC = () => {
           </div>
 
           <div className="space-y-6">
-            <div className="card-static bg-gradient-to-br from-orange-50/60 to-rose-50/60 dark:from-rose-950/20 dark:to-orange-950/20 border-rose-100 dark:border-rose-900/50">
+            <div id="contacto" className="card-static scroll-mt-24 bg-gradient-to-br from-orange-50/60 to-rose-50/60 dark:from-rose-950/20 dark:to-orange-950/20 border-rose-100 dark:border-rose-900/50">
               <p className="text-3xl font-extrabold text-gray-900 dark:text-white">
                 ${Number(listing.price).toLocaleString('es-CO')}
                 <span className="text-base font-medium text-gray-500 ml-1">{listing.currency}</span>
@@ -222,7 +229,11 @@ const ListingDetail: React.FC = () => {
                   </div>
                 )
               ) : (
-                <Link to="/login" className="w-full btn-primary block text-center mt-4 py-3 text-sm font-bold">
+                <Link
+                  to={withRedirect('/login', contactReturn)}
+                  onClick={() => setAuthRedirect(contactReturn)}
+                  className="w-full btn-primary block text-center mt-4 py-3 text-sm font-bold"
+                >
                   Inicia sesión para contactar
                 </Link>
               )}

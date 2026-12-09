@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   Eye,
   EyeOff,
@@ -17,7 +17,7 @@ import BrandLogo from "../../components/Brand/BrandLogo";
 import AuthBackHomeLink from "../../components/Auth/AuthBackHomeLink";
 import AuthSubmitStatus from "../../components/Auth/AuthSubmitStatus";
 import SeoHead from "../../components/SEO/SeoHead";
-import { buildLoginUrl, isSafeInternalPath, setAuthRedirect } from "../../lib/authRedirect";
+import { clearAuthRedirect, readReturnPath, setAuthRedirect, withRedirect } from "../../lib/authRedirect";
 import LegalConsent from "../../components/Legal/LegalConsent";
 
 const Register: React.FC = () => {
@@ -25,13 +25,15 @@ const Register: React.FC = () => {
   const [step, setStep] = useState(1);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [userType, setUserType] = useState<"person" | "company">("person");
-  const [searchParams] = useSearchParams();
-  const nextParam = searchParams.get("next");
-  const loginHref = isSafeInternalPath(nextParam) ? buildLoginUrl(nextParam) : "/login";
+  const location = useLocation();
+  const stateFrom = (location.state as { from?: string } | null)?.from ?? null;
+  const returnPath = readReturnPath(stateFrom);
+  const loginHref = withRedirect("/login", returnPath);
 
   React.useEffect(() => {
-    if (isSafeInternalPath(nextParam)) setAuthRedirect(nextParam);
-  }, [nextParam]);
+    if (returnPath) setAuthRedirect(returnPath);
+    else clearAuthRedirect();
+  }, [returnPath]);
 
   const [formData, setFormData] = useState({
     username: "",

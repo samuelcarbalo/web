@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Eye, EyeOff, Mail, Lock, ArrowRight, Loader2 } from 'lucide-react';
 import { useLogin } from '../../hooks/useAuth';
 import ThemeToggle from '../../components/UI/ThemeToggle';
@@ -9,19 +9,19 @@ import AuthSubmitStatus from '../../components/Auth/AuthSubmitStatus';
 import SeoHead from '../../components/SEO/SeoHead';
 import { TENANT_CONFIG } from '../../config/tenant';
 import { ROUTES } from '../../config/seo';
-import { buildRegisterUrl, isSafeInternalPath, setAuthRedirect } from '../../lib/authRedirect';
+import { clearAuthRedirect, readReturnPath, setAuthRedirect, withRedirect } from '../../lib/authRedirect';
 
 const Login: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
-  const [searchParams] = useSearchParams();
-  const nextParam = searchParams.get('next');
-  const registerHref = isSafeInternalPath(nextParam)
-    ? buildRegisterUrl(nextParam)
-    : '/register';
+  const location = useLocation();
+  const stateFrom = (location.state as { from?: string } | null)?.from ?? null;
+  const returnPath = readReturnPath(stateFrom);
+  const registerHref = withRedirect('/register', returnPath);
 
   React.useEffect(() => {
-    if (isSafeInternalPath(nextParam)) setAuthRedirect(nextParam);
-  }, [nextParam]);
+    if (returnPath) setAuthRedirect(returnPath);
+    else clearAuthRedirect();
+  }, [returnPath]);
 
   const [formData, setFormData] = useState({
     email: '',

@@ -136,6 +136,7 @@ export interface RealEstateOffer {
   price: number;
   currency: string;
   image?: string;
+  images?: string[];
   location: string;
   latitude?: number | string | null;
   longitude?: number | string | null;

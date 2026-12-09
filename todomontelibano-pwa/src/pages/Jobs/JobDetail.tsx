@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import {
   MapPin,
   Briefcase,
@@ -25,9 +25,12 @@ import { ROUTES } from "../../config/seo";
 import ReportPublicationButton from "../../components/Moderation/ReportPublicationButton";
 import AdVisibilityUpsell from "../../components/Advertising/AdVisibilityUpsell";
 import ClassifiedAdSlot from "../../components/Advertising/ClassifiedAdSlot";
+import { locationReturnPath, setAuthRedirect, withRedirect } from "../../lib/authRedirect";
 
 const JobDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
+  const jobReturnPath = locationReturnPath(location);
   const navigate = useNavigate();
   const jobId = id || "";
   const { isAuthenticated } = useAuthStore();
@@ -378,7 +381,8 @@ const JobDetail: React.FC = () => {
                     Inicia sesión para poder postularte a esta vacante laboral.
                   </p>
                   <Link
-                    to="/login"
+                    to={withRedirect("/login", jobReturnPath)}
+                    onClick={() => setAuthRedirect(jobReturnPath, window.scrollY)}
                     className="w-full btn-primary block text-center font-bold py-3 text-sm rounded-3xl"
                   >
                     Iniciar sesión
