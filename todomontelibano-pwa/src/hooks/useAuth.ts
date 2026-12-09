@@ -5,7 +5,7 @@ import { hasValidSessionHint, markSessionStart, purgeClientSession } from '../li
 import type { LoginCredentials, RegisterData, User, Profile } from '../types';
 import { formatBirthDateForApi } from '../lib/apiErrors';
 import { syncProfileToAuthStore, mergeProfileFromApi } from '../lib/profileSync';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { TENANT_CONFIG } from '../config/tenant';
 import { consumeAuthRedirect } from '../lib/authRedirect';
 import { mapAuthUser } from '../lib/mapAuthUser';
@@ -119,9 +119,16 @@ export const useUpdateProfile = () => {
   });
 };
 
+function returnPathFromLocation(state: unknown): string | null {
+  if (!state || typeof state !== 'object' || !('from' in state)) return null;
+  const from = (state as { from?: unknown }).from;
+  return typeof from === 'string' ? from : null;
+}
+
 export const useLogin = () => {
   const setAuth = useAuthStore((state) => state.setAuth);
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   
   return useMutation({
@@ -166,7 +173,7 @@ export const useLogin = () => {
 
       setAuth(user, { access: data.access, refresh: data.refresh });
       queryClient.setQueryData(['me'], profile);
-      navigate(consumeAuthRedirect('/dashboard'), { replace: true });
+      navigate(consumeAuthRedirect('/dashboard', returnPathFromLocation(location.state)), { replace: true });
     },
   });
 };
@@ -174,6 +181,7 @@ export const useLogin = () => {
 export const useRegister = () => {
   const setAuth = useAuthStore((state) => state.setAuth);
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   
   return useMutation({
@@ -208,7 +216,7 @@ export const useRegister = () => {
 
       setAuth(user, { access: accessToken, refresh: refreshToken });
       queryClient.setQueryData(['me'], profile);
-      navigate(consumeAuthRedirect('/dashboard'), { replace: true });
+      navigate(consumeAuthRedirect('/dashboard', returnPathFromLocation(location.state)), { replace: true });
     },
   });
 };

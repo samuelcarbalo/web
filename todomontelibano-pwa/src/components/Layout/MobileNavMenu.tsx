@@ -1,6 +1,7 @@
 import React, { memo } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { locationReturnPath, setAuthRedirect, shouldRememberReturnPath, withRedirect } from '../../lib/authRedirect';
 import type { LucideIcon } from 'lucide-react';
 import { LogOut } from 'lucide-react';
 import type { User } from '../../types';
@@ -35,6 +36,16 @@ const MobileNavMenu: React.FC<MobileNavMenuProps> = ({
   onLogout,
   panelRef,
 }) => {
+  const location = useLocation();
+  const returnPath = shouldRememberReturnPath(location.pathname)
+    ? locationReturnPath(location)
+    : null;
+  const loginTo = withRedirect('/login', returnPath);
+  const registerTo = withRedirect('/register', returnPath);
+  const rememberReturn = () => {
+    if (returnPath) setAuthRedirect(returnPath, window.scrollY);
+  };
+
   const menu = (
     <div ref={panelRef} className="md:hidden" role="presentation">
       <button
@@ -197,16 +208,22 @@ const MobileNavMenu: React.FC<MobileNavMenuProps> = ({
                 Ver planes de créditos
               </Link>
               <Link
-                to="/login"
+                to={loginTo}
                 className="block py-3 text-base font-bold text-violet-600 dark:text-violet-400"
-                onClick={onClose}
+                onClick={() => {
+                  rememberReturn();
+                  onClose();
+                }}
               >
                 Iniciar Sesión
               </Link>
               <Link
-                to="/register"
+                to={registerTo}
                 className="btn-primary w-full text-center"
-                onClick={onClose}
+                onClick={() => {
+                  rememberReturn();
+                  onClose();
+                }}
               >
                 Crear Cuenta
               </Link>

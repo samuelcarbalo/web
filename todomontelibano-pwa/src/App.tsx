@@ -9,6 +9,7 @@ import MainLayout from './components/Layout/MainLayout';
 import ScrollToTop from './components/UI/ScrollToTop';
 // Core: Home en chunk propio (no infla el entry; LCP carga en paralelo tras App shell)
 import { lazyWithRetry } from './lib/lazyWithRetry';
+import { withRedirect, isReturnablePath } from './lib/authRedirect';
 
 const Home = lazyWithRetry(() => import('./pages/Home'));
 const Login = lazyWithRetry(() => import('./pages/Auth/Login'));
@@ -204,11 +205,8 @@ const ProtectedRoute: React.FC<{
 
   // Sin token o sesión inválida → login (no quedarse en blanco)
   if (!sessionActive) {
-    const next = `${location.pathname}${location.search}`;
-    const to =
-      next && next !== '/login' && next !== '/register'
-        ? `/login?next=${encodeURIComponent(next)}`
-        : '/login';
+    const next = `${location.pathname}${location.search}${location.hash}`;
+    const to = isReturnablePath(next) ? withRedirect('/login', next) : '/login';
     return <Navigate to={to} replace />;
   }
 

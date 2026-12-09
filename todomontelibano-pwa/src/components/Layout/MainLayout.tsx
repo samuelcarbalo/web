@@ -32,6 +32,7 @@ import PwaInstallBanner from "../PWA/PwaInstallBanner";
 import SportsSubscriptionRequiredModal from "../Sports/SportsSubscriptionRequiredModal";
 import StoreSubNavbar, { STORE_SUBNAVBAR_ENABLED } from "../Shop/StoreSubNavbar";
 import MobileNavMenu, { type MobileNavService } from "./MobileNavMenu";
+import { locationReturnPath, setAuthRedirect, shouldRememberReturnPath, withRedirect } from "../../lib/authRedirect";
 
 const MOBILE_SERVICES: MobileNavService[] = [
   {
@@ -169,6 +170,15 @@ const MainLayout: React.FC = () => {
   useOnClickOutside(userMenuRef, closeUserMenu, isUserMenuOpen);
 
   const services = MOBILE_SERVICES;
+
+  const returnPath = shouldRememberReturnPath(location.pathname)
+    ? locationReturnPath(location)
+    : null;
+  const loginTo = withRedirect("/login", returnPath);
+  const registerTo = withRedirect("/register", returnPath);
+  const rememberReturn = () => {
+    if (returnPath) setAuthRedirect(returnPath, window.scrollY);
+  };
 
   const isActive = (path: string) => {
     if (path === ROUTES.home) return location.pathname === ROUTES.home;
@@ -420,10 +430,10 @@ const MainLayout: React.FC = () => {
                 </div>
               ) : (
                 <div className="flex items-center space-x-4">
-                  <Link to="/login" className="nav-link">
+                  <Link to={loginTo} onClick={rememberReturn} className="nav-link">
                     Iniciar Sesión
                   </Link>
-                  <Link to="/register" className="btn-primary text-sm px-5 py-2.5">
+                  <Link to={registerTo} onClick={rememberReturn} className="btn-primary text-sm px-5 py-2.5">
                     Registrarse
                   </Link>
                 </div>
