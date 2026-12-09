@@ -124,6 +124,9 @@ export function useNotificationSocket(enabled: boolean) {
           if (String(n.type).startsWith('payment_')) {
             void showLocalPaymentNotification(n);
           }
+          if (n.type === 'chat_message') {
+            void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+          }
         } catch {
           /* ignore malformed frames */
         }
