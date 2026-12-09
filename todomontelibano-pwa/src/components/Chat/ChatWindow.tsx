@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import ChatHeader from './ChatHeader';
 import ChatComposer from './ChatComposer';
@@ -52,7 +52,8 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
 }) => {
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
-  const openedRef = useRef(false);
+  const programmaticRef = useRef(false);
+  const pinnedConversationRef = useRef<string | null>(null);
   const lastAfterRef = useRef<string | null>(null);
   const [typingUser, setTypingUser] = useState<string | null>(null);
   const [pending, setPending] = useState<Message[]>([]);
@@ -110,28 +111,48 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
     : null;
   lastAfterRef.current = lastConfirmedAt;
 
-  const scrollToBottom = useCallback((smooth = true) => {
+  const pinToBottom = useCallback(() => {
     const container = messagesContainerRef.current;
     if (!container) return;
-    container.scrollTo({
-      top: container.scrollHeight,
-      behavior: smooth ? 'smooth' : 'auto',
+    programmaticRef.current = true;
+    container.scrollTop = container.scrollHeight;
+    requestAnimationFrame(() => {
+      const node = messagesContainerRef.current;
+      if (!node) {
+        programmaticRef.current = false;
+        return;
+      }
+      node.scrollTop = node.scrollHeight;
+      requestAnimationFrame(() => {
+        programmaticRef.current = false;
+      });
     });
   }, []);
 
   useEffect(() => {
-    openedRef.current = false;
     setPending([]);
     stickRef.current = true;
   }, [conversationId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!visibleMessages.length) return;
-    if (!openedRef.current || stickRef.current) {
-      scrollToBottom(openedRef.current);
-      openedRef.current = true;
-    }
-  }, [visibleMessages, scrollToBottom]);
+    const opening = pinnedConversationRef.current !== conversationId;
+    if (!opening && !stickRef.current) return;
+    if (opening) pinnedConversationRef.current = conversationId;
+    pinToBottom();
+  }, [conversationId, visibleMessages, pinToBottom]);
+
+  useEffect(() => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    const onMediaLoad = (event: Event) => {
+      if (!(event.target instanceof HTMLImageElement)) return;
+      if (!stickRef.current) return;
+      pinToBottom();
+    };
+    container.addEventListener('load', onMediaLoad, true);
+    return () => container.removeEventListener('load', onMediaLoad, true);
+  }, [conversationId, pinToBottom]);
 
   useEffect(() => {
     if (conversationId) {
@@ -238,6 +259,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
   };
 
   const handleScroll = () => {
+    if (programmaticRef.current) return;
     const container = messagesContainerRef.current;
     if (!container) return;
     const distance = container.scrollHeight - container.scrollTop - container.clientHeight;
@@ -248,36 +270,39 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
     }
   };
 
-  if (!conversation) {
-    return (
-      <div className="flex-1 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-violet-600" />
-      </div>
-    );
-  }
-
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ChatHeader
-        conversation={conversation}
-        isTyping={!!typingUser}
-        typingUsername={typingUser || undefined}
-        onBack={onBack}
-        showBack={showBack}
-      />
+      {conversation ? (
+        <ChatHeader
+          conversation={conversation}
+          isTyping={!!typingUser}
+          typingUsername={typingUser || undefined}
+          onBack={onBack}
+          showBack={showBack}
+        />
+      ) : (
+        <div className="flex h-16 shrink-0 items-center justify-center">
+          <div className="h-6 w-6 animate-spin rounded-full border-b-2 border-violet-600" />
+        </div>
+      )}
 
       <div
         ref={messagesContainerRef}
         onScroll={handleScroll}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-4"
       >
         {isFetchingNextPage && (
           <div className="flex justify-center py-2">
             <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-violet-600" />
           </div>
         )}
-        {visibleMessages.map((msg) => (
-          <MessageBubble key={msg.id} message={msg} onRetry={handleRetry} />
+        {visibleMessages.map((msg, index) => (
+          <div
+            key={msg.id}
+            className={index === visibleMessages.length - 1 ? 'scroll-mb-2' : undefined}
+          >
+            <MessageBubble message={msg} onRetry={handleRetry} />
+          </div>
         ))}
       </div>
 
