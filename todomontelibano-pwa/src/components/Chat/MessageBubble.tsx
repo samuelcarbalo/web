@@ -1,6 +1,7 @@
 import React from 'react';
 import { CheckCheck } from 'lucide-react';
 import type { Message } from '../../types/chat';
+import { useAuthStore } from '../../store/authStore';
 
 interface MessageBubbleProps {
   message: Message;
@@ -12,7 +13,8 @@ const formatTime = (dateStr: string) => {
 };
 
 const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
-  const isOwn = message.is_own;
+  const userId = useAuthStore((state) => state.user?.id);
+  const isOwn = userId ? message.sender?.id === userId : message.is_own;
 
   return (
     <div className={`flex ${isOwn ? 'justify-end' : 'justify-start'} mb-3`}>

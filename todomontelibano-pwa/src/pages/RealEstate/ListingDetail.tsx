@@ -225,6 +225,7 @@ const ListingDetail: React.FC = () => {
                     <ContactOwnerButton
                       offerId={listing.id}
                       ownerName={listing.contact_name || listing.posted_by_name}
+                      listingTitle={listing.title}
                     />
                   </div>
                 )
